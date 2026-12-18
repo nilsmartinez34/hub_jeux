@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Taquin — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  #board{display:grid;gap:8px;max-width:min(440px,92vw);margin:0 auto;background:#0d9488;padding:10px;border-radius:18px}
+  .tq-tile{
+    aspect-ratio:1;min-width:0;border:none;border-radius:14px;
+    background:linear-gradient(145deg,#5eead4,#2dd4bf);color:#134e4a;
+    font-size:clamp(1.4rem,7vw,2.2rem);font-weight:800;
+    box-shadow:var(--shadow-sm);padding:0;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .12s;
+  }
+  button.tq-tile:hover{transform:scale(1.04)}
+  .tq-tile.empty{background:rgba(255,255,255,.18);box-shadow:none;cursor:default}
+  .tq-tile:focus-visible{outline:4px solid #fbbf24;outline-offset:2px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🧩 Taquin</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="levels">
+    <button class="pill active" data-level="0">Facile · 3×3</button>
+    <button class="pill" data-level="1">Moyen · 4×4</button>
+    <button class="pill" data-level="2">Difficile · 5×5</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="moves">Coups : 0</span>
+  </div>
+  <section class="panel">
+    <div id="board"></div>
+  </section>
+  <p class="hint">Touche une tuile voisine du trou pour la glisser. Au clavier : les flèches glissent une tuile dans le trou.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var LEVELS=[{size:3},{size:4},{size:5}];
+var level=0,size=3,tiles=[],emptyIdx=0,moves=0,over=false;
+var board=$('#board');
+
+function newGame(){
+  size=LEVELS[level].size;
+  var total=size*size;
+  tiles=[];
+  for(var i=0;i<total;i++) tiles.push(i+1);
+  tiles[total-1]=0; /* 0 = case vide */
+  emptyIdx=total-1;
+  /* Mélange par des coups aléatoires : la grille reste toujours soluble */
+  var prevEmpty=-1;
+  var steps=size*size*30;
+  for(var i=0;i<steps;i++){
+    var opts=neighbors(emptyIdx).filter(function(n){ return n!==prevEmpty; });
+    var pickIdx=pick(opts);
+    prevEmpty=emptyIdx;
+    tiles[emptyIdx]=tiles[pickIdx];
+    tiles[pickIdx]=0;
+    emptyIdx=pickIdx;
+  }
+  if(isSolved()) return newGame();
+  moves=0;over=false;
+  render();updateStatus();
+}
+
+function neighbors(idx){
+  var r=Math.floor(idx/size),c=idx%size,res=[];
+  if(r>0) res.push(idx-size);
+  if(r<size-1) res.push(idx+size);
+  if(c>0) res.push(idx-1);
+  if(c<size-1) res.push(idx+1);
+  return res;
+}
+
+function slide(idx){
+  if(over||idx<0) return;
+  if(neighbors(emptyIdx).indexOf(idx)<0) return;
+  tiles[emptyIdx]=tiles[idx];
+  tiles[idx]=0;
+  emptyIdx=idx;moves++;
+  beep(380+(moves%5)*40,0.05,'triangle',0.03);
+  render();updateStatus();
+  if(isSolved()) win();
+}
+
+function isSolved(){
+  for(var i=0;i<tiles.length-1;i++) if(tiles[i]!==i+1) return false;
+  return tiles[tiles.length-1]===0;
+}
+
+function render(){
+  board.style.gridTemplateColumns='repeat('+size+',1fr)';
+  board.innerHTML='';
+  for(var i=0;i<tiles.length;i++){
+    (function(i){
+      var b=document.createElement('button');
+      b.className='tq-tile';
+      if(tiles[i]===0){
+        b.classList.add('empty');
+        b.disabled=true;
+        b.setAttribute('aria-label','Case vide');
+      }else{
+        b.textContent=tiles[i];
+        b.setAttribute('aria-label','Tuile '+tiles[i]);
+        b.addEventListener('click',function(){ slide(i); });
+      }
+      board.appendChild(b);
+    })(i);
+  }
+}
+
+function updateStatus(){ $('#moves').textContent='Coups : '+moves; }
+
+function win(){
+  over=true;fanfare();confetti();
+  showWin({emoji:'🧩',title:'Puzzle résolu !',text:'Tu as remis toutes les tuiles dans l\'ordre en '+moves+' coups.',onReplay:newGame});
+}
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    level=parseInt(p.dataset.level,10);
+    $$('#levels .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    newGame();
+  });
+});
+
+document.addEventListener('keydown',function(e){
+  var r=Math.floor(emptyIdx/size),c=emptyIdx%size,target=-1;
+  if(e.key==='ArrowUp'&&r<size-1) target=emptyIdx+size;
+  else if(e.key==='ArrowDown'&&r>0) target=emptyIdx-size;
+  else if(e.key==='ArrowLeft'&&c<size-1) target=emptyIdx+1;
+  else if(e.key==='ArrowRight'&&c>0) target=emptyIdx-1;
+  else return;
+  e.preventDefault();
+  slide(target);
+});
+
+newGame();
+</script>
+</body>
+</html>

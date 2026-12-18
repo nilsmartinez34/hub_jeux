@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Morpion — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  #board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:330px;margin:0 auto}
+  .cell{
+    aspect-ratio:1;border:none;border-radius:18px;background:#eef2ff;
+    font-size:clamp(2.4rem,12vw,3.6rem);display:flex;align-items:center;justify-content:center;
+    box-shadow:var(--shadow-sm);transition:transform .1s,background .2s;padding:0;
+  }
+  .cell:hover{background:#e0e7ff}
+  .cell:focus-visible{outline:4px solid #fbbf24;outline-offset:2px}
+  .cell.x{background:#fee2e2}
+  .cell.o{background:#dbeafe}
+  .cell.win{background:#dcfce7;box-shadow:inset 0 0 0 4px #22c55e;animation:pop .3s ease}
+  .cell:disabled{cursor:default}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>⭕ Morpion</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="modes">
+    <button class="pill active" data-mode="ai">🤖 contre l'IA</button>
+    <button class="pill" data-mode="2p">👫 2 joueurs</button>
+  </div>
+  <div class="pills" id="levels">
+    <button class="pill" data-level="0">IA facile</button>
+    <button class="pill active" data-level="1">IA moyenne</button>
+    <button class="pill" data-level="2">IA difficile</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="scoreX">❌ 0</span>
+    <span class="chip" id="scoreD">Nuls : 0</span>
+    <span class="chip" id="scoreO">⭕ 0</span>
+  </div>
+  <section class="panel">
+    <div id="board"></div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint">À ton tour : touche une case (ou flèches + Entrée). Aligne 3 symboles horizontalement, verticalement ou en diagonale.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var WIN_LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+var SYMBOL={X:'❌',O:'⭕'};
+var boardEl=$('#board');
+var board=Array(9).fill(''),current='X',vsAI=true,aiLevel=1,over=false;
+var scores={X:0,O:0,D:0};
+
+function newGame(){
+  board=Array(9).fill('');current='X';over=false;
+  render();
+  message(vsAI?'À toi de jouer : tu es ❌.':'À ❌ de jouer !');
+}
+
+function render(){
+  boardEl.innerHTML='';
+  for(var i=0;i<9;i++){
+    (function(i){
+      var b=document.createElement('button');
+      b.className='cell';
+      if(board[i]==='X'){ b.classList.add('x'); b.textContent=SYMBOL.X; }
+      if(board[i]==='O'){ b.classList.add('o'); b.textContent=SYMBOL.O; }
+      if(board[i]) b.disabled=true;
+      b.setAttribute('aria-label','Case '+(i+1));
+      b.addEventListener('click',function(){ play(i); });
+      boardEl.appendChild(b);
+    })(i);
+  }
+}
+
+function play(i){
+  if(over||board[i]) return;
+  board[i]=current;
+  beep(current==='X'?520:660,0.08,'triangle',0.05);
+  render();
+  if(checkEnd()) return;
+  current=current==='X'?'O':'X';
+  if(vsAI&&current==='O'){
+    message('🤖 L\'IA réfléchit...');
+    setTimeout(aiMove,450);
+  }else{
+    message('À '+SYMBOL[current]+' de jouer !');
+  }
+}
+
+function wins(sym){
+  for(var i=0;i<WIN_LINES.length;i++){
+    var ln=WIN_LINES[i];
+    if(board[ln[0]]===sym&&board[ln[1]]===sym&&board[ln[2]]===sym) return ln;
+  }
+  return null;
+}
+
+function checkEnd(){
+  var syms=['X','O'];
+  for(var s=0;s<syms.length;s++){
+    var ln=wins(syms[s]);
+    if(ln){
+      over=true;scores[syms[s]]++;updateScores();
+      ln.forEach(function(i){ boardEl.children[i].classList.add('win'); });
+      fanfare();confetti();
+      var winnerName=vsAI&&syms[s]==='O'?'L\'IA':(syms[s]==='X'?'❌':'⭕');
+      message(winnerName+' a gagné !');
+      setTimeout(function(){
+        showWin({emoji:SYMBOL[syms[s]],title:winnerName+' a gagné !',
+          text:'Score — ❌ '+scores.X+' · Nuls '+scores.D+' · ⭕ '+scores.O,
+          onReplay:newGame});
+      },700);
+      return true;
+    }
+  }
+  var full=board.every(function(v){ return v!==''; });
+  if(full){
+    over=true;scores.D++;updateScores();
+    message('Match nul !');
+    setTimeout(function(){
+      showWin({emoji:'🤝',title:'Match nul !',text:'Personne ne gagne cette fois. Revanche ?',
+        onReplay:newGame});
+    },700);
+    return true;
+  }
+  return false;
+}
+
+function emptyCells(){
+  var res=[];
+  for(var i=0;i<9;i++) if(!board[i]) res.push(i);
+  return res;
+}
+
+function aiMove(){
+  if(over) return;
+  var move=chooseAiMove();
+  if(move>=0) play(move);
+}
+
+function chooseAiMove(){
+  var empty=emptyCells();
+  if(!empty.length) return -1;
+  if(aiLevel===0) return pick(empty);
+  if(aiLevel===1){
+    var i;
+    for(i=0;i<empty.length;i++){ board[empty[i]]='O'; var w=wins('O'); board[empty[i]]=''; if(w) return empty[i]; }
+    for(i=0;i<empty.length;i++){ board[empty[i]]='X'; var b=wins('X'); board[empty[i]]=''; if(b) return empty[i]; }
+    return pick(empty);
+  }
+  var best=-Infinity,move=-1;
+  for(var k=0;k<empty.length;k++){
+    board[empty[k]]='O';
+    var val=minimax(false,0);
+    board[empty[k]]='';
+    if(val>best){ best=val; move=empty[k]; }
+  }
+  return move;
+}
+
+function minimax(isMax,depth){
+  if(wins('O')) return 10-depth;
+  if(wins('X')) return depth-10;
+  if(board.every(function(v){ return v!==''; })) return 0;
+  var best=isMax?-Infinity:Infinity;
+  for(var i=0;i<9;i++){
+    if(board[i]) continue;
+    board[i]=isMax?'O':'X';
+    var val=minimax(!isMax,depth+1);
+    board[i]='';
+    best=isMax?Math.max(best,val):Math.min(best,val);
+  }
+  return best;
+}
+
+function updateScores(){
+  $('#scoreX').textContent='❌ '+scores.X;
+  $('#scoreD').textContent='Nuls : '+scores.D;
+  $('#scoreO').textContent='⭕ '+scores.O;
+}
+
+function message(t){ $('#message').textContent=t; }
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    aiLevel=parseInt(p.dataset.level,10);
+    $$('#levels .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    if(vsAI) newGame();
+  });
+});
+
+$$('#modes .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    vsAI=p.dataset.mode==='ai';
+    $$('#modes .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    $('#levels').style.display=vsAI?'flex':'none';
+    newGame();
+  });
+});
+
+gridKeyboard(boardEl,3);
+newGame();
+</script>
+</body>
+</html>

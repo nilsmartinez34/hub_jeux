@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jeu de l'oie — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .track{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-width:520px;margin:0 auto}
+  .track-cell{
+    aspect-ratio:1;border-radius:12px;background:#fff7ed;border:2px solid #fed7aa;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-weight:800;color:#9a3412;font-size:.95rem;position:relative;padding:2px;
+  }
+  .track-cell .special{font-size:1.2rem;line-height:1.1}
+  .track-cell .pawns{font-size:1.1rem;line-height:1.1}
+  .track-cell.finish{background:#dcfce7;border-color:#4ade80;color:#166534}
+  .depart{
+    display:flex;gap:12px;align-items:center;justify-content:center;
+    background:#fff;border-radius:16px;padding:10px 16px;box-shadow:var(--shadow-sm);
+    max-width:520px;margin:0 auto;font-weight:700;flex-wrap:wrap;
+  }
+  .dice-row{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap}
+  #dice{font-size:3rem;background:#fff;border-radius:18px;padding:6px 20px;box-shadow:var(--shadow-sm);min-width:90px;text-align:center}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🎲 Jeu de l'oie</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="modes">
+    <button class="pill active" data-mode="ai">🤖 contre l'IA</button>
+    <button class="pill" data-mode="2p">👫 2 joueurs</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="turn">Tour de : 🐰 Lapin</span>
+  </div>
+  <section class="panel">
+    <div class="depart" id="depart"></div>
+    <div class="track" id="track" style="margin-top:14px"></div>
+    <div class="dice-row" style="margin-top:16px">
+      <div id="dice">🎲</div>
+      <button class="btn btn-primary btn-big" id="rollBtn">Lancer le dé</button>
+    </div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint"> 🌉 Pont : avance plus loin · 🔒 Prison : passe ton tour · 🕳️ Abîme : recule · 🐦 Oie : avance jusqu'à une case lointaine. Atteins la case 30 pour gagner !</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var DICE=['⚀','⚁','⚂','⚃','⚄','⚅'];
+var SPECIALS={
+  4:{type:'pont',to:9,label:'🌉 Pont ! Avance jusqu\'à la case 9'},
+  8:{type:'prison',label:'🔒 Prison ! Passe ton prochain tour'},
+  12:{type:'abime',to:7,label:'🕳️ Abîme ! Retourne à la case 7'},
+  16:{type:'oie',to:22,label:'🐦 Oie ! Avance jusqu\'à la case 22'},
+  20:{type:'pont',to:26,label:'🌉 Pont ! Avance jusqu\'à la case 26'},
+  24:{type:'prison',label:'🔒 Prison ! Passe ton prochain tour'},
+  27:{type:'abime',to:21,label:'🕳️ Abîme ! Retourne à la case 21'}
+};
+var players=[{name:'Lapin',emoji:'🐰',pos:0,skip:false},{name:'Renard',emoji:'🦊',pos:0,skip:false}];
+var current=0,vsAI=true,over=false;
+
+function newGame(){
+  players=[{name:'Lapin',emoji:'🐰',pos:0,skip:false},{name:'Renard',emoji:'🦊',pos:0,skip:false}];
+  current=0;over=false;
+  $('#dice').textContent='🎲';
+  render();updateStatus();
+  message('À '+players[0].name+' de lancer le dé !');
+}
+
+function render(){
+  var track=$('#track');
+  track.innerHTML='';
+  for(var n=1;n<=30;n++){
+    var row=Math.floor((n-1)/6);
+    var posInRow=(n-1)%6;
+    var col=row%2===0?posInRow:5-posInRow;
+    var cell=document.createElement('div');
+    cell.className='track-cell';
+    if(n===30) cell.classList.add('finish');
+    cell.style.gridRow=(row+1);
+    cell.style.gridColumn=(col+1);
+    var num=document.createElement('span');
+    num.textContent=n;
+    cell.appendChild(num);
+    var sp=SPECIALS[n];
+    if(sp){
+      var s=document.createElement('span');
+      s.className='special';
+      s.textContent=sp.type==='pont'?'🌉':sp.type==='prison'?'🔒':sp.type==='abime'?'🕳️':'🐦';
+      cell.appendChild(s);
+    }
+    var pawns=players.filter(function(p){ return p.pos===n; })
+      .map(function(p){ return p.emoji; }).join(' ');
+    if(pawns){
+      var pw=document.createElement('span');
+      pw.className='pawns';pw.textContent=pawns;
+      cell.appendChild(pw);
+    }
+    track.appendChild(cell);
+  }
+  var depart=$('#depart');
+  depart.innerHTML='';
+  var label=document.createElement('span');
+  label.textContent='Départ :';
+  depart.appendChild(label);
+  players.forEach(function(p){
+    if(p.pos===0){
+      var s=document.createElement('span');
+      s.style.fontSize='1.6rem';s.textContent=p.emoji;
+      depart.appendChild(s);
+    }
+  });
+}
+
+function updateStatus(){
+  $('#turn').textContent='Tour de : '+players[current].emoji+' '+players[current].name;
+}
+
+function message(t){ $('#message').textContent=t; }
+
+function roll(){
+  if(over) return;
+  var p=players[current];
+  if(p.skip){
+    p.skip=false;
+    message(p.emoji+' '+p.name+' est en prison : il passe son tour !');
+    beep(200,0.15,'sawtooth',0.04);
+    nextTurn();
+    return;
+  }
+  var dice=1+Math.floor(Math.random()*6);
+  $('#dice').textContent=DICE[dice-1];
+  beep(500+dice*60,0.08,'triangle',0.05);
+  p.pos=Math.min(p.pos+dice,30);
+  message(p.emoji+' '+p.name+' avance de '+dice+' case(s) !');
+  render();
+  if(p.pos>=30){ win(current); return; }
+  var sp=SPECIALS[p.pos];
+  if(sp){
+    if(sp.type==='prison'){
+      p.skip=true;
+      message(p.emoji+' '+sp.label);
+    }else{
+      p.pos=sp.to;
+      message(p.emoji+' '+sp.label);
+      render();
+      if(p.pos>=30){ win(current); return; }
+    }
+  }
+  nextTurn();
+}
+
+function nextTurn(){
+  if(over) return;
+  current=1-current;
+  updateStatus();
+  if(vsAI&&current===1){
+    message('🤖 Le Renard réfléchit...');
+    setTimeout(roll,900);
+  }else{
+    message('À '+players[current].emoji+' '+players[current].name+' de jouer !');
+    $('#rollBtn').focus();
+  }
+}
+
+function win(pi){
+  over=true;
+  fanfare();confetti();
+  message(players[pi].emoji+' '+players[pi].name+' a atteint l\'arrivée !');
+  showWin({emoji:players[pi].emoji,title:players[pi].name+' a gagné !',
+    text:'Il a atteint la case 30 en premier. Revanche ?',onReplay:newGame});
+}
+
+$$('#modes .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    vsAI=p.dataset.mode==='ai';
+    $$('#modes .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    newGame();
+  });
+});
+
+$('#rollBtn').addEventListener('click',roll);
+newGame();
+</script>
+</body>
+</html>

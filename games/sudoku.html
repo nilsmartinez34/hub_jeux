@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sudoku — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .sudoku-board{
+    display:grid;gap:0;margin:0 auto;background:#fff;
+    border:3px solid #6366f1;border-radius:12px;overflow:hidden;
+    width:min(480px,92vw);
+  }
+  .sd-cell{
+    aspect-ratio:1;min-width:0;border:none;border-radius:0;background:#fff;
+    border-right:1px solid #c7d2fe;border-bottom:1px solid #c7d2fe;
+    font-size:clamp(1.1rem,5vw,1.7rem);font-weight:700;color:#1d4ed8;
+    display:flex;align-items:center;justify-content:center;padding:0;
+  }
+  .sd-cell.given{color:#111827;background:#eef2ff}
+  .sd-cell.selected{outline:3px solid #f59e0b;outline-offset:-3px;z-index:1}
+  .sd-cell.br{border-right:3px solid #6366f1}
+  .sd-cell.bb{border-bottom:3px solid #6366f1}
+  .sd-cell.edge-r{border-right:none}
+  .sd-cell.edge-b{border-bottom:none}
+  .sd-cell.pop{animation:pop .2s ease}
+  .sd-cell.shake{animation:shake .3s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  .numpad{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+  .numpad .btn{min-width:56px;font-size:1.25rem}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🔢 Sudoku</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="levels">
+    <button class="pill active" data-level="0">Facile · 4×4</button>
+    <button class="pill" data-level="1">Moyen · 9×9</button>
+    <button class="pill" data-level="2">Difficile · 9×9</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="filled">Cases : 0</span>
+    <span class="chip" id="errors">Erreurs : 0</span>
+  </div>
+  <section class="panel">
+    <div id="board" class="sudoku-board"></div>
+    <div class="numpad" id="numpad"></div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint">Touche une case puis un chiffre. Au clavier : flèches pour se déplacer, chiffres pour écrire, Retour arrière pour effacer.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var LEVELS=[
+  {size:4,givens:8},
+  {size:9,givens:45},
+  {size:9,givens:30}
+];
+var level=0,size=4,box=2;
+var solution=[],grid=[],given=[],selected={r:0,c:0},errors=0,filled=0;
+var board=$('#board');
+
+function buildFull(n){
+  var b=n===4?2:3;
+  var g=[];
+  for(var r=0;r<n;r++) g.push(new Array(n).fill(0));
+  function ok(r,c,num){
+    for(var i=0;i<n;i++){ if(g[r][i]===num||g[i][c]===num) return false; }
+    var br=Math.floor(r/b)*b,bc=Math.floor(c/b)*b;
+    for(var i=0;i<b;i++) for(var j=0;j<b;j++){ if(g[br+i][bc+j]===num) return false; }
+    return true;
+  }
+  function fill(pos){
+    if(pos===n*n) return true;
+    var r=Math.floor(pos/n),c=pos%n;
+    var nums=shuffle(Array.from({length:n},function(_,i){return i+1;}));
+    for(var k=0;k<nums.length;k++){
+      var num=nums[k];
+      if(ok(r,c,num)){ g[r][c]=num; if(fill(pos+1)) return true; g[r][c]=0; }
+    }
+    return false;
+  }
+  fill(0);
+  return g;
+}
+
+function newGame(){
+  var cfg=LEVELS[level];
+  size=cfg.size;box=size===4?2:3;
+  solution=buildFull(size);
+  grid=solution.map(function(row){return row.slice();});
+  /* given=true : case de départ figée. On vide total-givens cases au hasard. */
+  given=solution.map(function(row){return row.map(function(){return true;});});
+  var total=size*size;
+  var positions=shuffle(Array.from({length:total},function(_,i){return i;}));
+  for(var i=0;i<total-cfg.givens;i++){
+    var p=positions[i],r=Math.floor(p/size),c=p%size;
+    grid[r][c]=0;given[r][c]=false;
+  }
+  errors=0;filled=cfg.givens;selected={r:0,c:0};
+  renderBoard();renderPad();updateStatus();
+  $('#message').textContent='Remplis la grille : chaque ligne, colonne et carré doit contenir les chiffres de 1 à '+size+'.';
+}
+
+function cellEl(r,c){ return board.children[r*size+c]; }
+
+function renderBoard(){
+  board.style.gridTemplateColumns='repeat('+size+',1fr)';
+  board.style.maxWidth=size===4?'320px':'480px';
+  board.innerHTML='';
+  for(var r=0;r<size;r++) for(var c=0;c<size;c++){
+    var b=document.createElement('button');
+    b.className='sd-cell';
+    if(c===size-1) b.classList.add('edge-r');
+    if(r===size-1) b.classList.add('edge-b');
+    if(c<size-1&&(c+1)%box===0) b.classList.add('br');
+    if(r<size-1&&(r+1)%box===0) b.classList.add('bb');
+    if(given[r][c]){ b.classList.add('given'); b.textContent=grid[r][c]; b.disabled=true; }
+    (function(r,c){ b.addEventListener('click',function(){ selectCell(r,c); }); })(r,c);
+    board.appendChild(b);
+  }
+  updateSelection();
+}
+
+function selectCell(r,c){ selected={r:r,c:c}; updateSelection(); beep(420,0.04,'square',0.02); }
+
+function updateSelection(){
+  var cells=board.children;
+  for(var i=0;i<cells.length;i++){
+    var r=Math.floor(i/size),c=i%size;
+    cells[i].classList.toggle('selected',r===selected.r&&c===selected.c);
+  }
+}
+
+function enterNumber(n){
+  var r=selected.r,c=selected.c;
+  if(given[r][c]){ beep(160,0.1,'square',0.03); return; }
+  var el=cellEl(r,c);
+  if(solution[r][c]===n){
+    grid[r][c]=n; el.textContent=n;
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    beep(660,0.07,'triangle',0.04);
+    filled++;updateStatus();
+    if(filled===size*size) win();
+  }else{
+    errors++;updateStatus();
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    beep(160,0.15,'sawtooth',0.04);
+  }
+}
+
+function erase(){
+  var r=selected.r,c=selected.c;
+  if(given[r][c]||grid[r][c]===0) return;
+  grid[r][c]=0;cellEl(r,c).textContent='';filled--;updateStatus();beep(300,0.06);
+}
+
+function hint(){
+  var empties=[];
+  for(var r=0;r<size;r++) for(var c=0;c<size;c++){
+    if(!given[r][c]&&grid[r][c]===0) empties.push([r,c]);
+  }
+  if(!empties.length) return;
+  var pickCell=pick(empties),r=pickCell[0],c=pickCell[1];
+  grid[r][c]=solution[r][c];
+  var el=cellEl(r,c);el.textContent=grid[r][c];
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  filled++;updateStatus();beep(880,0.1,'triangle',0.04);
+  if(filled===size*size) win();
+}
+
+function renderPad(){
+  var pad=$('#numpad');
+  pad.innerHTML='';
+  for(var n=1;n<=size;n++){
+    (function(n){
+      var b=document.createElement('button');
+      b.className='btn btn-primary';b.textContent=n;
+      b.addEventListener('click',function(){ enterNumber(n); });
+      pad.appendChild(b);
+    })(n);
+  }
+  var eraseBtn=document.createElement('button');
+  eraseBtn.className='btn btn-ghost';eraseBtn.textContent='⌫ Effacer';
+  eraseBtn.addEventListener('click',erase);
+  pad.appendChild(eraseBtn);
+  var hintBtn=document.createElement('button');
+  hintBtn.className='btn btn-warn';hintBtn.textContent='💡 Indice';
+  hintBtn.addEventListener('click',hint);
+  pad.appendChild(hintBtn);
+}
+
+function updateStatus(){
+  $('#filled').textContent='Cases : '+filled+'/'+ (size*size);
+  $('#errors').textContent='Erreurs : '+errors;
+}
+
+function moveSel(dr,dc){
+  selected.r=(selected.r+dr+size)%size;
+  selected.c=(selected.c+dc+size)%size;
+  updateSelection();
+}
+
+function win(){
+  fanfare();confetti();
+  showWin({emoji:'🔢',title:'Sudoku réussi !',text:'Grille complète avec '+errors+' erreur(s).',onReplay:newGame});
+}
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    level=parseInt(p.dataset.level,10);
+    $$('#levels .pill').forEach(function(x){x.classList.toggle('active',x===p);});
+    newGame();
+  });
+});
+
+document.addEventListener('keydown',function(e){
+  if(e.key>='1'&&e.key<='9'){
+    var n=parseInt(e.key,10);
+    if(n<=size){ enterNumber(n); e.preventDefault(); }
+  }else if(e.key==='Backspace'||e.key==='Delete'){ erase(); e.preventDefault(); }
+  else if(e.key==='ArrowUp'){ moveSel(-1,0); e.preventDefault(); }
+  else if(e.key==='ArrowDown'){ moveSel(1,0); e.preventDefault(); }
+  else if(e.key==='ArrowLeft'){ moveSel(0,-1); e.preventDefault(); }
+  else if(e.key==='ArrowRight'){ moveSel(0,1); e.preventDefault(); }
+});
+
+newGame();
+</script>
+</body>
+</html>

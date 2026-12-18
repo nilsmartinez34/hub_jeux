@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tetris — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .tetris-flex{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+  #tetris{background:#0f172a;border-radius:14px;width:min(300px,80vw);height:auto;box-shadow:var(--shadow-sm)}
+  .tetris-side{display:flex;flex-direction:column;gap:12px;align-items:center}
+  .tetris-side h2{font-size:1.1rem}
+  #next{background:#0f172a;border-radius:12px;width:120px;height:120px}
+  .tetris-touch{display:grid;grid-template-columns:repeat(2,64px);gap:8px}
+  .tetris-touch .tbtn{min-width:64px;min-height:56px;font-size:1.4rem;padding:0}
+  .tetris-touch .tbtn[data-act="drop"]{grid-column:1 / -1;font-size:1.1rem}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🧱 Tetris</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="levels">
+    <button class="pill active" data-level="0">Facile · lent</button>
+    <button class="pill" data-level="1">Moyen · normal</button>
+    <button class="pill" data-level="2">Difficile · rapide</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="score">Score : 0</span>
+    <span class="chip" id="lines">Lignes : 0</span>
+  </div>
+  <section class="panel">
+    <div class="tetris-flex">
+      <canvas id="tetris" width="300" height="600"></canvas>
+      <div class="tetris-side">
+        <h2>Suivant</h2>
+        <canvas id="next" width="120" height="120"></canvas>
+        <div class="tetris-touch">
+          <button class="btn btn-ghost tbtn" data-act="left" aria-label="Gauche">←</button>
+          <button class="btn btn-ghost tbtn" data-act="right" aria-label="Droite">→</button>
+          <button class="btn btn-ghost tbtn" data-act="rotate" aria-label="Tourner">↻</button>
+          <button class="btn btn-ghost tbtn" data-act="down" aria-label="Descendre">↓</button>
+          <button class="btn btn-warn tbtn" data-act="drop">Chute</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <p class="hint">Clavier : ← → pour bouger, ↑ pour tourner, ↓ pour descendre, Espace pour la chute rapide. Sur tactile : utilise les boutons.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var canvas=$('#tetris'),ctx=canvas.getContext('2d');
+var nextCanvas=$('#next'),nextCtx=nextCanvas.getContext('2d');
+var COLS=10,ROWS=20,CELL=30;
+var SHAPES={
+  I:{c:'#22d3ee',m:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]]},
+  J:{c:'#3b82f6',m:[[1,0,0],[1,1,1],[0,0,0]]},
+  L:{c:'#f97316',m:[[0,0,1],[1,1,1],[0,0,0]]},
+  O:{c:'#facc15',m:[[1,1],[1,1]]},
+  S:{c:'#4ade80',m:[[0,1,1],[1,1,0],[0,0,0]]},
+  T:{c:'#a78bfa',m:[[0,1,0],[1,1,1],[0,0,0]]},
+  Z:{c:'#f87171',m:[[1,1,0],[0,1,1],[0,0,0]]}
+};
+var SPEEDS=[900,550,280];
+var levelIndex=0,speed=SPEEDS[0];
+var board=[],current=null,nextPiece=null;
+var score=0,lines=0,dropCounter=0,lastTime=0,running=false,over=false;
+var bag=[];
+
+function randomPiece(){
+  if(bag.length===0){ bag=shuffle(Object.keys(SHAPES)); }
+  var type=bag.pop();
+  return {type:type,matrix:SHAPES[type].m.map(function(r){return r.slice();}),color:SHAPES[type].c};
+}
+
+function newGame(){
+  board=[];
+  for(var r=0;r<ROWS;r++) board.push(new Array(COLS).fill(null));
+  score=0;lines=0;over=false;running=true;dropCounter=0;lastTime=0;bag=[];
+  nextPiece=randomPiece();
+  spawn();
+  updateStatus();draw();drawNext();
+}
+
+function spawn(){
+  current={
+    matrix:nextPiece.matrix,color:nextPiece.color,
+    x:Math.floor((COLS-nextPiece.matrix[0].length)/2),y:0
+  };
+  nextPiece=randomPiece();drawNext();
+  if(collides()) gameOver();
+}
+
+function collides(){
+  var m=current.matrix;
+  for(var y=0;y<m.length;y++) for(var x=0;x<m[y].length;x++){
+    if(!m[y][x]) continue;
+    var bx=current.x+x,by=current.y+y;
+    if(bx<0||bx>=COLS||by>=ROWS) return true;
+    if(by>=0&&board[by][bx]) return true;
+  }
+  return false;
+}
+
+function moveDown(manual){
+  if(over) return;
+  current.y++;
+  if(collides()){
+    current.y--;
+    lockPiece();
+    if(!over) spawn();
+  }
+  if(manual) dropCounter=0;
+}
+
+function move(dx){
+  if(over) return;
+  current.x+=dx;
+  if(collides()){ current.x-=dx; beep(160,0.04,'square',0.02); }
+  else beep(340,0.03,'square',0.02);
+}
+
+function rotate(){
+  if(over) return;
+  var m=current.matrix;
+  var rotated=m[0].map(function(_,i){
+    return m.map(function(row){ return row[i]; }).reverse();
+  });
+  var oldMatrix=current.matrix,oldX=current.x;
+  current.matrix=rotated;
+  var kicks=[0,-1,1,-2,2];
+  for(var i=0;i<kicks.length;i++){
+    current.x=oldX+kicks[i];
+    if(!collides()){ beep(480,0.05,'triangle',0.03); return; }
+  }
+  current.matrix=oldMatrix;current.x=oldX;
+  beep(160,0.05);
+}
+
+function hardDrop(){
+  if(over) return;
+  var guard=0;
+  current.y++;
+  while(!collides()&&guard<ROWS*2){ current.y++;guard++; }
+  current.y--;
+  score+=2;
+  lockPiece();
+  if(!over) spawn();
+  dropCounter=0;updateStatus();
+}
+
+function lockPiece(){
+  var m=current.matrix;
+  for(var y=0;y<m.length;y++) for(var x=0;x<m[y].length;x++){
+    if(!m[y][x]) continue;
+    var by=current.y+y,bx=current.x+x;
+    if(by<0){ gameOver(); return; }
+    board[by][bx]=current.color;
+  }
+  clearLines();
+  beep(240,0.05,'square',0.03);
+}
+
+function clearLines(){
+  var cleared=0;
+  for(var y=ROWS-1;y>=0;y--){
+    var full=board[y].every(function(c){ return c!==null; });
+    if(full){
+      board.splice(y,1);
+      board.unshift(new Array(COLS).fill(null));
+      cleared++;y++;
+    }
+  }
+  if(cleared>0){
+    var points=[0,100,300,500,800];
+    score+=points[cleared]*(levelIndex+1);
+    lines+=cleared;
+    beep(660+cleared*110,0.12,'triangle',0.05);
+    updateStatus();
+  }
+}
+
+function paintCell(c,px,py,color){
+  c.fillStyle=color;
+  c.fillRect(px*CELL+1,py*CELL+1,CELL-2,CELL-2);
+  c.fillStyle='rgba(255,255,255,0.25)';
+  c.fillRect(px*CELL+1,py*CELL+1,CELL-2,5);
+}
+
+function drawMatrix(c,m,ox,oy,color,cellSize){
+  var s=cellSize||CELL;
+  c.fillStyle=color;
+  for(var y=0;y<m.length;y++) for(var x=0;x<m[y].length;x++){
+    if(!m[y][x]) continue;
+    var px=ox+x,py=oy+y;
+    if(py<0) continue;
+    c.fillRect(px*s+1,py*s+1,s-2,s-2);
+    c.fillStyle='rgba(255,255,255,0.25)';
+    c.fillRect(px*s+1,py*s+1,s-2,5);
+    c.fillStyle=color;
+  }
+}
+
+function draw(){
+  ctx.fillStyle='#0f172a';
+  ctx.fillRect(0,0,COLS*CELL,ROWS*CELL);
+  ctx.strokeStyle='rgba(255,255,255,0.05)';
+  for(var x=1;x<COLS;x++){
+    ctx.beginPath();ctx.moveTo(x*CELL,0);ctx.lineTo(x*CELL,ROWS*CELL);ctx.stroke();
+  }
+  for(var y=1;y<ROWS;y++){
+    ctx.beginPath();ctx.moveTo(0,y*CELL);ctx.lineTo(COLS*CELL,y*CELL);ctx.stroke();
+  }
+  for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++){
+    if(board[y][x]) paintCell(ctx,x,y,board[y][x]);
+  }
+  if(current&&!over) drawMatrix(ctx,current.matrix,current.x,current.y,current.color);
+}
+
+function drawNext(){
+  nextCtx.fillStyle='#0f172a';
+  nextCtx.fillRect(0,0,120,120);
+  if(!nextPiece) return;
+  var m=nextPiece.matrix,s=24;
+  var w=m[0].length*s,h=m.length*s;
+  var ox=Math.floor((120-w)/2/s),oy=Math.floor((120-h)/2/s);
+  drawMatrix(nextCtx,m,ox,oy,nextPiece.color,s);
+}
+
+function updateStatus(){
+  $('#score').textContent='Score : '+score;
+  $('#lines').textContent='Lignes : '+lines;
+}
+
+function gameOver(){
+  over=true;running=false;
+  beep(110,0.6,'sawtooth',0.05);
+  draw();
+  setTimeout(function(){
+    showWin({emoji:'🧱',title:'Partie terminée !',text:'Score : '+score+' · Lignes : '+lines,onReplay:newGame});
+  },400);
+}
+
+function loop(t){
+  requestAnimationFrame(loop);
+  if(!running||over){ lastTime=0; return; }
+  if(!lastTime){ lastTime=t; return; }
+  var delta=t-lastTime;lastTime=t;
+  dropCounter+=delta;
+  if(dropCounter>=speed){ dropCounter=0; moveDown(false); }
+  draw();
+}
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    levelIndex=parseInt(p.dataset.level,10);
+    speed=SPEEDS[levelIndex];
+    $$('#levels .pill').forEach(function(x){x.classList.toggle('active',x===p);});
+    newGame();
+  });
+});
+
+$$('.tetris-touch .tbtn').forEach(function(b){
+  b.addEventListener('click',function(){
+    var act=b.dataset.act;
+    if(act==='left') move(-1);
+    else if(act==='right') move(1);
+    else if(act==='rotate') rotate();
+    else if(act==='down') moveDown(true);
+    else if(act==='drop') hardDrop();
+  });
+});
+
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowLeft'){ move(-1); e.preventDefault(); }
+  else if(e.key==='ArrowRight'){ move(1); e.preventDefault(); }
+  else if(e.key==='ArrowDown'){ moveDown(true); e.preventDefault(); }
+  else if(e.key==='ArrowUp'||e.key==='x'||e.key==='X'){ rotate(); e.preventDefault(); }
+  else if(e.key===' '){ hardDrop(); e.preventDefault(); }
+});
+
+requestAnimationFrame(loop);
+newGame();
+</script>
+</body>
+</html>

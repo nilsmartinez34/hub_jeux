@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Démineur — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  #board{display:grid;gap:2px;margin:0 auto;background:#94a3b8;padding:6px;border-radius:12px;max-width:100%;overflow:auto}
+  .dm-cell{
+    border:none;border-radius:4px;padding:0;
+    background:linear-gradient(145deg,#e0e7ff,#c7d2fe);
+    font-weight:800;display:flex;align-items:center;justify-content:center;
+    width:var(--cell);height:var(--cell);font-size:calc(var(--cell) * 0.55);
+    user-select:none;-webkit-user-select:none;
+  }
+  .dm-cell.revealed{background:#f8fafc;box-shadow:inset 0 0 0 1px #e2e8f0}
+  .dm-cell.mine{background:#fecaca}
+  .dm-cell.flagged{background:linear-gradient(145deg,#fde68a,#fcd34d)}
+  .dm-cell.cursor{outline:3px solid #f59e0b;outline-offset:-3px;z-index:1}
+  .dm-cell.n1{color:#2563eb}.dm-cell.n2{color:#16a34a}.dm-cell.n3{color:#dc2626}
+  .dm-cell.n4{color:#7c3aed}.dm-cell.n5{color:#9a3412}.dm-cell.n6{color:#0891b2}
+  .dm-cell.n7{color:#111827}.dm-cell.n8{color:#6b7280}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>💣 Démineur</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="levels">
+    <button class="pill active" data-level="0">Facile · 9×9 · 10 mines</button>
+    <button class="pill" data-level="1">Moyen · 16×16 · 40 mines</button>
+    <button class="pill" data-level="2">Difficile · 16×20 · 60 mines</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="mines">🚩 10</span>
+    <button class="btn btn-ghost" id="flagBtn">🚩 Mode drapeau : non</button>
+  </div>
+  <section class="panel">
+    <div id="board"></div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint">Touche une case pour la découvrir. Maintiens ton doigt appuyé (ou clic droit) pour poser un drapeau. Au clavier : flèches pour se déplacer, Entrée pour découvrir, F pour un drapeau.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var LEVELS=[
+  {rows:9,cols:9,mines:10},
+  {rows:16,cols:16,mines:40},
+  {rows:16,cols:20,mines:60}
+];
+var level=0,rows=9,cols=9,mines=10;
+var cells=[],firstClick=true,revealedCount=0,flagMode=false,over=false;
+var cursor={r:0,c:0};
+var pressTimer=null,longPressed=false;
+var board=$('#board');
+
+function newGame(){
+  var cfg=LEVELS[level];
+  rows=cfg.rows;cols=cfg.cols;mines=cfg.mines;
+  cells=[];
+  for(var r=0;r<rows;r++){
+    var row=[];
+    for(var c=0;c<cols;c++) row.push({mine:false,near:0,revealed:false,flagged:false,el:null});
+    cells.push(row);
+  }
+  firstClick=true;revealedCount=0;over=false;cursor={r:0,c:0};
+  var available=Math.min(window.innerWidth,900)-60;
+  var cellPx=Math.max(24,Math.min(42,Math.floor(available/cols)));
+  board.style.setProperty('--cell',cellPx+'px');
+  board.style.gridTemplateColumns='repeat('+cols+','+cellPx+'px)';
+  board.innerHTML='';
+  for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
+    var b=document.createElement('button');
+    b.className='dm-cell';
+    b.setAttribute('aria-label','Case ligne '+(r+1)+' colonne '+(c+1));
+    bindCell(b,r,c);
+    cells[r][c].el=b;
+    board.appendChild(b);
+  }
+  updateCursor();updateStatus();
+  $('#message').textContent='Clique sur une case pour commencer. La première case ne contient jamais de mine !';
+}
+
+function bindCell(b,r,c){
+  b.addEventListener('click',function(){
+    cursor={r:r,c:c};updateCursor();
+    if(longPressed){ longPressed=false; return; }
+    if(flagMode) toggleFlag(r,c); else reveal(r,c);
+  });
+  b.addEventListener('contextmenu',function(e){ e.preventDefault(); toggleFlag(r,c); });
+  b.addEventListener('pointerdown',function(){
+    longPressed=false;
+    pressTimer=setTimeout(function(){
+      longPressed=true;toggleFlag(r,c);beep(300,0.08);
+    },450);
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
+    b.addEventListener(ev,function(){ clearTimeout(pressTimer); });
+  });
+}
+
+function placeMines(safeR,safeC){
+  var banned={};
+  for(var dr=-1;dr<=1;dr++) for(var dc=-1;dc<=1;dc++){
+    var r=safeR+dr,c=safeC+dc;
+    if(r>=0&&r<rows&&c>=0&&c<cols) banned[r+','+c]=true;
+  }
+  var placed=0,guard=0;
+  while(placed<mines&&guard<rows*cols*10){
+    guard++;
+    var r=Math.floor(Math.random()*rows),c=Math.floor(Math.random()*cols);
+    var k=r+','+c;
+    if(banned[k]||cells[r][c].mine) continue;
+    cells[r][c].mine=true;placed++;
+  }
+  for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
+    var n=0;
+    for(var dr=-1;dr<=1;dr++) for(var dc=-1;dc<=1;dc++){
+      var rr=r+dr,cc=c+dc;
+      if(rr>=0&&rr<rows&&cc>=0&&cc<cols&&cells[rr][cc].mine) n++;
+    }
+    cells[r][c].near=n;
+  }
+  firstClick=false;
+}
+
+function reveal(r,c){
+  if(over) return;
+  var cell=cells[r][c];
+  if(cell.revealed||cell.flagged) return;
+  if(firstClick) placeMines(r,c);
+  if(cell.mine){ gameOver(r,c); return; }
+  var stack=[[r,c]];
+  while(stack.length){
+    var p=stack.pop(),rr=p[0],cc=p[1],cl=cells[rr][cc];
+    if(cl.revealed||cl.flagged) continue;
+    cl.revealed=true;revealedCount++;
+    cl.el.classList.add('revealed');
+    cl.el.textContent=cl.near>0?String(cl.near):'';
+    if(cl.near>0) cl.el.classList.add('n'+cl.near);
+    if(cl.near===0){
+      for(var dr=-1;dr<=1;dr++) for(var dc=-1;dc<=1;dc++){
+        var r2=rr+dr,c2=cc+dc;
+        if(r2>=0&&r2<rows&&c2>=0&&c2<cols&&!cells[r2][c2].revealed) stack.push([r2,c2]);
+      }
+    }
+  }
+  beep(520,0.05,'triangle',0.03);
+  updateStatus();
+  if(revealedCount===rows*cols-mines) win();
+}
+
+function toggleFlag(r,c){
+  if(over) return;
+  var cell=cells[r][c];
+  if(cell.revealed) return;
+  cell.flagged=!cell.flagged;
+  cell.el.classList.toggle('flagged',cell.flagged);
+  cell.el.textContent=cell.flagged?'🚩':'';
+  beep(cell.flagged?700:400,0.06);
+  updateStatus();
+}
+
+function gameOver(hitR,hitC){
+  over=true;
+  cells[hitR][hitC].el.classList.add('mine');
+  cells[hitR][hitC].el.textContent='💥';
+  for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
+    var cell=cells[r][c];
+    if(cell.mine&&!cell.flagged){
+      cell.el.classList.add('revealed','mine');
+      cell.el.textContent='💣';
+    }
+  }
+  beep(120,0.5,'sawtooth',0.05);
+  $('#message').textContent='Boum ! Tu as touché une mine.';
+  setTimeout(function(){
+    showWin({emoji:'💥',title:'Oups !',text:'Tu as touché une mine. Essaie encore !',onReplay:newGame});
+  },600);
+}
+
+function win(){
+  over=true;fanfare();confetti();
+  $('#message').textContent='Bravo, zone déminée !';
+  showWin({title:'Zone déminée !',text:'Tu as découvert toutes les cases sans toucher de mine.',onReplay:newGame});
+}
+
+function updateStatus(){
+  var flags=0;
+  for(var r=0;r<rows;r++) for(var c=0;c<cols;c++) if(cells[r][c].flagged) flags++;
+  $('#mines').textContent='🚩 '+(mines-flags);
+}
+
+function updateCursor(){
+  var all=board.children;
+  for(var i=0;i<all.length;i++) all[i].classList.remove('cursor');
+  var el=cells[cursor.r]&&cells[cursor.r][cursor.c]?cells[cursor.r][cursor.c].el:null;
+  if(el) el.classList.add('cursor');
+}
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    level=parseInt(p.dataset.level,10);
+    $$('#levels .pill').forEach(function(x){x.classList.toggle('active',x===p);});
+    newGame();
+  });
+});
+
+$('#flagBtn').addEventListener('click',function(){
+  flagMode=!flagMode;
+  this.textContent='🚩 Mode drapeau : '+(flagMode?'oui':'non');
+  this.classList.toggle('btn-warn',flagMode);
+});
+
+document.addEventListener('keydown',function(e){
+  if(over) return;
+  if(e.key==='ArrowUp'){ cursor.r=(cursor.r-1+rows)%rows; updateCursor(); e.preventDefault(); }
+  else if(e.key==='ArrowDown'){ cursor.r=(cursor.r+1)%rows; updateCursor(); e.preventDefault(); }
+  else if(e.key==='ArrowLeft'){ cursor.c=(cursor.c-1+cols)%cols; updateCursor(); e.preventDefault(); }
+  else if(e.key==='ArrowRight'){ cursor.c=(cursor.c+1)%cols; updateCursor(); e.preventDefault(); }
+  else if(e.key==='Enter'||e.key===' '){
+    if(flagMode) toggleFlag(cursor.r,cursor.c); else reveal(cursor.r,cursor.c);
+    e.preventDefault();
+  }
+  else if(e.key==='f'||e.key==='F'){ toggleFlag(cursor.r,cursor.c); }
+});
+
+newGame();
+</script>
+</body>
+</html>

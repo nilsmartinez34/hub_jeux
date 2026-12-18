@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bataille navale — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .fleets{display:flex;gap:20px;flex-wrap:wrap;justify-content:center}
+  .fleet{display:flex;flex-direction:column;gap:8px;align-items:center}
+  .fleet h2{font-size:1.1rem}
+  .bgrid{display:grid;grid-template-columns:repeat(6,42px);grid-auto-rows:42px;gap:4px;
+    background:#bae6fd;padding:8px;border-radius:14px}
+  .bs-cell{border:none;border-radius:8px;background:#fff;font-size:1.25rem;
+    display:flex;align-items:center;justify-content:center;padding:0;line-height:1}
+  button.bs-cell:hover{background:#e0f2fe}
+  .bs-cell:focus-visible{outline:4px solid #fbbf24;outline-offset:2px}
+  .bs-cell.ship{background:#fde68a}
+  .bs-cell.hit{background:#fecaca}
+  .bs-cell.miss{background:#e0f2fe}
+  .bs-cell:disabled{cursor:default}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🚢 Bataille navale</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="levels">
+    <button class="pill" data-level="0">IA facile</button>
+    <button class="pill active" data-level="1">IA moyenne</button>
+    <button class="pill" data-level="2">IA difficile</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="myHits">Tes touches : 0/7</span>
+    <span class="chip" id="theirHits">Touches ennemies : 0/7</span>
+  </div>
+  <section class="panel">
+    <div class="fleets">
+      <div class="fleet">
+        <h2>Ma flotte</h2>
+        <div class="bgrid" id="myGrid"></div>
+      </div>
+      <div class="fleet">
+        <h2>Mes tirs</h2>
+        <div class="bgrid" id="enemyGrid"></div>
+      </div>
+    </div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint">Tes bateaux sont placés automatiquement (3 navires). Touche une case de la grille de droite pour tirer. 💥 touché · 🌊 à l'eau.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var SIZE=6,FLEET=[3,2,2];
+var TOTAL=FLEET.reduce(function(a,b){ return a+b; },0);
+var level=1;
+var playerShips,aiShips,playerShots,aiShots,playerHits,aiHits;
+var turn='player',over=false;
+
+function key(r,c){ return r+','+c; }
+
+function placeFleet(){
+  var ships=new Set();
+  FLEET.forEach(function(len){
+    var placed=false,guard=0;
+    while(!placed&&guard<300){
+      guard++;
+      var horizontal=Math.random()<0.5;
+      var r=Math.floor(Math.random()*SIZE),c=Math.floor(Math.random()*SIZE);
+      var cells=[];
+      for(var i=0;i<len;i++){
+        var rr=r+(horizontal?0:i),cc=c+(horizontal?i:0);
+        if(rr>=SIZE||cc>=SIZE){ cells=[]; break; }
+        cells.push(key(rr,cc));
+      }
+      if(!cells.length) continue;
+      var collision=cells.some(function(k){ return ships.has(k); });
+      if(collision) continue;
+      cells.forEach(function(k){ ships.add(k); });
+      placed=true;
+    }
+  });
+  return ships;
+}
+
+function newGame(){
+  playerShips=placeFleet();
+  aiShips=placeFleet();
+  playerShots=new Set();aiShots=new Set();
+  playerHits=new Set();aiHits=new Set();
+  turn='player';over=false;
+  render();
+  updateStatus();
+  message('À toi de tirer ! Touche une case de la grille de droite.');
+}
+
+function render(){
+  var myGrid=$('#myGrid');
+  myGrid.innerHTML='';
+  for(var r=0;r<SIZE;r++) for(var c=0;c<SIZE;c++){
+    var cell=document.createElement('div');
+    cell.className='bs-cell';
+    var k=key(r,c);
+    if(aiHits.has(k)){ cell.classList.add('hit'); cell.textContent='💥'; }
+    else if(playerShips.has(k)){ cell.classList.add('ship'); cell.textContent='🚢'; }
+    else if(aiShots.has(k)){ cell.classList.add('miss'); cell.textContent='🌊'; }
+    myGrid.appendChild(cell);
+  }
+  var enemyGrid=$('#enemyGrid');
+  enemyGrid.innerHTML='';
+  for(var r=0;r<SIZE;r++) for(var c=0;c<SIZE;c++){
+    (function(r,c){
+      var b=document.createElement('button');
+      b.className='bs-cell';
+      var k=key(r,c);
+      if(playerHits.has(k)){ b.classList.add('hit'); b.textContent='💥'; }
+      else if(playerShots.has(k)){ b.classList.add('miss'); b.textContent='🌊'; }
+      b.setAttribute('aria-label','Tirer ligne '+(r+1)+' colonne '+(c+1));
+      b.disabled=over||turn!=='player'||playerShots.has(k);
+      b.addEventListener('click',function(){ playerShoot(r,c); });
+      enemyGrid.appendChild(b);
+    })(r,c);
+  }
+}
+
+function updateStatus(){
+  $('#myHits').textContent='Tes touches : '+playerHits.size+'/'+TOTAL;
+  $('#theirHits').textContent='Touches ennemies : '+aiHits.size+'/'+TOTAL;
+}
+
+function message(t){ $('#message').textContent=t; }
+
+function playerShoot(r,c){
+  if(over||turn!=='player') return;
+  var k=key(r,c);
+  if(playerShots.has(k)) return;
+  playerShots.add(k);
+  if(aiShips.has(k)){
+    playerHits.add(k);
+    message('Touchée ! 💥 Continue ou change de case.');
+    beep(180,0.15,'sawtooth',0.05);
+  }else{
+    message('À l\'eau ! 🌊');
+    beep(600,0.06,'triangle',0.04);
+  }
+  render();updateStatus();
+  if(playerHits.size===TOTAL){ win('player'); return; }
+  turn='ai';
+  render();
+  setTimeout(aiTurn,700);
+}
+
+function aiTurn(){
+  if(over) return;
+  var cell=chooseAiShot();
+  if(!cell){ turn='player'; render(); return; }
+  var k=key(cell.r,cell.c);
+  aiShots.add(k);
+  if(playerShips.has(k)){
+    aiHits.add(k);
+    message('L\'ennemi touche un de tes bateaux ! 💥');
+    beep(180,0.15,'sawtooth',0.05);
+  }else{
+    message('L\'ennemi tire à l\'eau. 🌊');
+    beep(600,0.06,'triangle',0.04);
+  }
+  render();updateStatus();
+  if(aiHits.size===TOTAL){ win('ai'); return; }
+  turn='player';
+  render();
+  message('À toi de tirer !');
+}
+
+function chooseAiShot(){
+  var free=[];
+  for(var r=0;r<SIZE;r++) for(var c=0;c<SIZE;c++){
+    if(!aiShots.has(key(r,c))) free.push({r:r,c:c});
+  }
+  if(!free.length) return null;
+  var hits=Array.from(aiHits).map(function(k){
+    var parts=k.split(',');
+    return {r:parseInt(parts[0],10),c:parseInt(parts[1],10)};
+  });
+  var neighborsOfHits=free.filter(function(cell){
+    return hits.some(function(h){
+      return Math.abs(h.r-cell.r)+Math.abs(h.c-cell.c)===1;
+    });
+  });
+  if(neighborsOfHits.length&&level>=1) return pick(neighborsOfHits);
+  if(level>=2){
+    var parity=free.filter(function(cell){ return (cell.r+cell.c)%2===0; });
+    if(parity.length) return pick(parity);
+  }
+  return pick(free);
+}
+
+function win(winner){
+  over=true;
+  render();updateStatus();
+  if(winner==='player'){
+    fanfare();confetti();
+    message('Bravo ! Tu as coulé toute la flotte ennemie !');
+    showWin({emoji:'🏆',title:'Victoire !',text:'Tu as coulé les '+TOTAL+' cases de la flotte ennemie.',onReplay:newGame});
+  }else{
+    beep(110,0.6,'sawtooth',0.05);
+    message('L\'ennemi a coulé toute ta flotte. Revanche ?');
+    showWin({emoji:'💥',title:'Défaite...',text:'Ta flotte a été coulée. Essaie encore !',onReplay:newGame});
+  }
+}
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    level=parseInt(p.dataset.level,10);
+    $$('#levels .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    newGame();
+  });
+});
+
+gridKeyboard($('#enemyGrid'),SIZE);
+newGame();
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+/* ===== Hub Jeux — feuille de styles partagée ===== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --radius:22px;
+  --shadow:0 14px 34px rgba(31,41,55,.16);
+  --shadow-sm:0 4px 14px rgba(31,41,55,.10);
+  --ink:#1f2937;
+  --ink-soft:#5b6472;
+  --card:#ffffff;
+  --primary:#6c5ce7;
+  --touch:52px;
+}
+
+html{height:100%}
+body{
+  min-height:100%;
+  font-family:"Trebuchet MS","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  color:var(--ink);
+  background:linear-gradient(150deg,#c7d2fe 0%,#f5d0fe 48%,#fde68a 100%);
+  background-attachment:fixed;
+  -webkit-tap-highlight-color:transparent;
+  line-height:1.45;
+}
+
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+a{color:var(--primary)}
+canvas{max-width:100%}
+
+/* ---------- Structure des pages de jeu ---------- */
+.topbar{
+  display:flex;align-items:center;gap:12px;
+  padding:14px 18px;max-width:1100px;margin:0 auto;
+}
+.topbar h1{font-size:clamp(1.3rem,4vw,1.8rem);flex:1;text-align:center}
+.topbar .spacer{width:104px;flex-shrink:0}
+.wrap{max-width:1100px;margin:0 auto;padding:0 18px 40px;display:flex;flex-direction:column;gap:16px;align-items:center}
+.panel{
+  background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
+  padding:18px;width:100%;max-width:760px;
+}
+
+/* ---------- Boutons ---------- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:var(--touch);padding:10px 20px;border:none;border-radius:999px;
+  background:#e5e7eb;color:var(--ink);font-weight:700;font-size:1rem;
+  box-shadow:var(--shadow-sm);transition:transform .12s,box-shadow .12s,background .12s;
+  text-decoration:none;
+}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn:focus-visible{outline:4px solid #fbbf24;outline-offset:2px}
+.btn-primary{background:linear-gradient(135deg,#6c5ce7,#8b5cf6);color:#fff}
+.btn-good{background:linear-gradient(135deg,#22c55e,#4ade80);color:#fff}
+.btn-warn{background:linear-gradient(135deg,#f59e0b,#fbbf24);color:#fff}
+.btn-danger{background:linear-gradient(135deg,#ef4444,#f87171);color:#fff}
+.btn-ghost{background:rgba(255,255,255,.75)}
+.btn-big{min-height:60px;font-size:1.15rem;padding:12px 28px}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+
+/* ---------- Sélecteur de difficulté ---------- */
+.pills{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.pill{
+  min-height:46px;padding:8px 22px;border-radius:999px;border:3px solid transparent;
+  background:rgba(255,255,255,.85);font-weight:700;box-shadow:var(--shadow-sm);
+}
+.pill.active{background:linear-gradient(135deg,#6c5ce7,#8b5cf6);color:#fff;border-color:#fff}
+
+/* ---------- Bandeau de statut ---------- */
+.statusbar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.chip{
+  background:rgba(255,255,255,.9);border-radius:999px;padding:8px 18px;
+  font-weight:700;box-shadow:var(--shadow-sm);font-size:.95rem;
+}
+
+/* ---------- Messages et modales ---------- */
+.modal-backdrop{
+  position:fixed;inset:0;background:rgba(15,23,42,.45);
+  display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px;
+}
+.modal{
+  background:#fff;border-radius:26px;box-shadow:var(--shadow);
+  padding:28px;max-width:420px;width:100%;text-align:center;
+  display:flex;flex-direction:column;gap:14px;align-items:center;
+  animation:pop .25s ease;
+}
+.modal .modal-emoji{font-size:3.4rem;line-height:1.2}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+.modal h2{font-size:1.6rem}
+.modal p{color:var(--ink-soft)}
+.modal .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+
+.hint{
+  color:#374151;background:rgba(255,255,255,.7);border-radius:14px;
+  padding:10px 16px;font-size:.92rem;text-align:center;max-width:640px;
+}
+.message{min-height:1.5em;font-weight:700;text-align:center;font-size:1.05rem;max-width:640px}
+
+/* ---------- Page d'accueil ---------- */
+.hub-hero{text-align:center;padding:44px 18px 26px;color:#312e81}
+.hub-logo{font-size:4rem;filter:drop-shadow(0 8px 16px rgba(49,46,129,.25))}
+.hub-hero h1{font-size:clamp(2.2rem,7vw,3.4rem);letter-spacing:.5px}
+.hub-hero p{font-size:1.1rem;color:#4c1d95;margin-top:6px}
+.hub-grid{
+  display:grid;gap:20px;max-width:1100px;margin:0 auto;
+  padding:0 18px 40px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+}
+.game-card{
+  position:relative;display:flex;flex-direction:column;gap:8px;
+  background:linear-gradient(150deg,var(--c1),var(--c2));
+  border-radius:26px;padding:22px;color:#fff;text-decoration:none;
+  box-shadow:var(--shadow);min-height:210px;overflow:hidden;
+  transition:transform .15s,box-shadow .15s;
+}
+.game-card::after{
+  content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;
+  background:rgba(255,255,255,.18);border-radius:50%;
+}
+.game-card:hover{transform:translateY(-5px) rotate(-.5deg);box-shadow:0 20px 40px rgba(31,41,55,.25)}
+.game-card:focus-visible{outline:4px solid #fff;outline-offset:3px}
+.game-emoji{font-size:3rem;filter:drop-shadow(0 4px 6px rgba(0,0,0,.2))}
+.game-name{font-size:1.45rem;font-weight:800}
+.game-desc{color:rgba(255,255,255,.95);flex:1}
+.game-play{font-weight:800;background:rgba(255,255,255,.25);border-radius:999px;padding:8px 16px;align-self:flex-start}
+.hub-footer{text-align:center;padding:0 18px 30px;color:#4c1d95;font-weight:600}

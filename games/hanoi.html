@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tours de Hanoï — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  #pegs{display:flex;gap:16px;justify-content:center;align-items:flex-end;flex-wrap:nowrap}
+  .peg{
+    position:relative;border:none;background:transparent;
+    width:min(110px,28vw);height:250px;flex-shrink:0;padding:0;
+  }
+  .peg:focus-visible{outline:4px solid #fbbf24;outline-offset:4px;border-radius:16px}
+  .peg-pole{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:12px;height:200px;background:#a16207;border-radius:6px}
+  .peg-base{position:absolute;bottom:0;left:0;width:100%;height:16px;background:#92400e;border-radius:8px;transition:background .2s}
+  .peg.selected .peg-base{background:#f59e0b;box-shadow:0 0 0 5px #fde68a}
+  .peg-stack{
+    position:absolute;bottom:16px;left:0;width:100%;z-index:1;
+    display:flex;flex-direction:column-reverse;align-items:center;gap:4px;
+  }
+  .disk{height:26px;border-radius:8px;box-shadow:var(--shadow-sm);max-width:100%}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🔺 Tours de Hanoï</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="levels">
+    <button class="pill active" data-level="0">Facile · 3 disques</button>
+    <button class="pill" data-level="1">Moyen · 4 disques</button>
+    <button class="pill" data-level="2">Difficile · 5 disques</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="moves">Coups : 0</span>
+    <span class="chip" id="minimum">Minimum : 7</span>
+  </div>
+  <section class="panel">
+    <div id="pegs"></div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint">Clique sur la tour de départ puis sur la tour d'arrivée. Règle d'or : on ne pose jamais un disque sur un disque plus petit. Au clavier : Tab pour choisir une tour, Entrée pour valider.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var LEVELS=[{disks:3},{disks:4},{disks:5}];
+var level=0,disks=3,pegs=[[],[],[]],selected=-1,moves=0,over=false;
+var pegsEl=$('#pegs');
+
+function newGame(){
+  disks=LEVELS[level].disks;
+  pegs=[[],[],[]];
+  for(var d=disks;d>=1;d--) pegs[0].push(d);
+  selected=-1;moves=0;over=false;
+  render();updateStatus();
+  message('Clique sur la tour 1 pour prendre un disque.');
+}
+
+function render(){
+  pegsEl.innerHTML='';
+  for(var i=0;i<3;i++){
+    (function(i){
+      var peg=document.createElement('button');
+      peg.className='peg'+(selected===i?' selected':'');
+      peg.setAttribute('aria-label','Tour '+(i+1));
+      var stack=document.createElement('div');
+      stack.className='peg-stack';
+      pegs[i].forEach(function(d){
+        var disk=document.createElement('span');
+        disk.className='disk';
+        disk.style.width=(24+(d/disks)*76)+'%';
+        disk.style.background='hsl('+((d-1)*45)+',75%,55%)';
+        stack.appendChild(disk);
+      });
+      var pole=document.createElement('div');pole.className='peg-pole';
+      var base=document.createElement('div');base.className='peg-base';
+      peg.appendChild(pole);peg.appendChild(base);peg.appendChild(stack);
+      peg.addEventListener('click',function(){ clickPeg(i); });
+      pegsEl.appendChild(peg);
+    })(i);
+  }
+}
+
+function clickPeg(i){
+  if(over) return;
+  if(selected===-1){
+    if(pegs[i].length===0){
+      message('La tour '+(i+1)+' est vide : choisis une tour avec des disques.');
+      beep(160,0.1);
+      return;
+    }
+    selected=i;beep(520,0.06);
+    render();
+    message('Tour '+(i+1)+' sélectionnée. Choisis la tour d\'arrivée.');
+    return;
+  }
+  if(selected===i){
+    selected=-1;render();message('Sélection annulée.');
+    return;
+  }
+  var src=pegs[selected],dst=pegs[i];
+  var d=src[src.length-1];
+  if(dst.length>0&&dst[dst.length-1]<d){
+    message('Impossible : on ne pose pas un disque sur un plus petit !');
+    beep(160,0.15,'sawtooth',0.04);
+    return;
+  }
+  dst.push(src.pop());
+  moves++;selected=-1;
+  beep(400+moves*20,0.06,'triangle',0.04);
+  render();updateStatus();
+  if(isSolved()) win();
+  else message('Bien joué ! Continue.');
+}
+
+function isSolved(){ return pegs[2].length===disks; }
+
+function updateStatus(){
+  $('#moves').textContent='Coups : '+moves;
+  $('#minimum').textContent='Minimum : '+(Math.pow(2,disks)-1);
+}
+
+function win(){
+  over=true;fanfare();confetti();
+  var min=Math.pow(2,disks)-1;
+  showWin({emoji:'🔺',title:'Tour terminée !',
+    text:'En '+moves+' coups (minimum possible : '+min+').',onReplay:newGame});
+}
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    level=parseInt(p.dataset.level,10);
+    $$('#levels .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    newGame();
+  });
+});
+
+gridKeyboard(pegsEl,3);
+newGame();
+</script>
+</body>
+</html>
