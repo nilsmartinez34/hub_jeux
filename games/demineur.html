@@ -6,7 +6,7 @@
 <title>Démineur — Hub Jeux</title>
 <link rel="stylesheet" href="../assets/style.css">
 <style>
-  #board{display:grid;gap:2px;margin:0 auto;background:#94a3b8;padding:6px;border-radius:12px;max-width:100%;overflow:auto}
+  #board{display:grid;gap:2px;margin:0 auto;background:#94a3b8;padding:6px;border-radius:12px;max-width:100%;overflow:hidden}
   .dm-cell{
     border:none;border-radius:4px;padding:0;
     background:linear-gradient(145deg,#e0e7ff,#c7d2fe);
@@ -23,7 +23,7 @@
   .dm-cell.n7{color:#111827}.dm-cell.n8{color:#6b7280}
 </style>
 </head>
-<body>
+<body class="game-page mines-page">
 <header class="topbar">
   <a class="btn btn-ghost" href="../index.html">← Accueil</a>
   <h1>💣 Démineur</h1>
@@ -34,6 +34,7 @@
     <button class="pill active" data-level="0">Facile · 9×9 · 10 mines</button>
     <button class="pill" data-level="1">Moyen · 16×16 · 40 mines</button>
     <button class="pill" data-level="2">Difficile · 16×20 · 60 mines</button>
+    <button class="pill" data-level="3">Expert · 20×20 · 100 mines</button>
   </div>
   <div class="statusbar">
     <span class="chip" id="mines">🚩 10</span>
@@ -50,13 +51,24 @@
 var LEVELS=[
   {rows:9,cols:9,mines:10},
   {rows:16,cols:16,mines:40},
-  {rows:16,cols:20,mines:60}
+  {rows:16,cols:20,mines:60},
+  {rows:20,cols:20,mines:100}
 ];
 var level=0,rows=9,cols=9,mines=10;
 var cells=[],firstClick=true,revealedCount=0,flagMode=false,over=false;
 var cursor={r:0,c:0};
 var pressTimer=null,longPressed=false;
 var board=$('#board');
+
+function sizeBoard(){
+  var availableW=Math.max(120,Math.min(window.innerWidth-32,900));
+  var availableH=Math.max(160,window.innerHeight-230);
+  var cellW=Math.floor((availableW-(cols-1)*2-12)/cols);
+  var cellH=Math.floor((availableH-(rows-1)*2-12)/rows);
+  var cellPx=Math.max(8,Math.min(38,cellW,cellH));
+  board.style.setProperty('--cell',cellPx+'px');
+  board.style.gridTemplateColumns='repeat('+cols+','+cellPx+'px)';
+}
 
 function newGame(){
   var cfg=LEVELS[level];
@@ -68,10 +80,7 @@ function newGame(){
     cells.push(row);
   }
   firstClick=true;revealedCount=0;over=false;cursor={r:0,c:0};
-  var available=Math.min(window.innerWidth,900)-60;
-  var cellPx=Math.max(24,Math.min(42,Math.floor(available/cols)));
-  board.style.setProperty('--cell',cellPx+'px');
-  board.style.gridTemplateColumns='repeat('+cols+','+cellPx+'px)';
+  sizeBoard();
   board.innerHTML='';
   for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
     var b=document.createElement('button');
@@ -229,6 +238,7 @@ document.addEventListener('keydown',function(e){
   else if(e.key==='f'||e.key==='F'){ toggleFlag(cursor.r,cursor.c); }
 });
 
+window.addEventListener('resize',sizeBoard);
 newGame();
 </script>
 </body>

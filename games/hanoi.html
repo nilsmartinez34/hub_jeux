@@ -22,7 +22,7 @@
   .disk{height:26px;border-radius:8px;box-shadow:var(--shadow-sm);max-width:100%}
 </style>
 </head>
-<body>
+<body class="game-page hanoi-page">
 <header class="topbar">
   <a class="btn btn-ghost" href="../index.html">← Accueil</a>
   <h1>🔺 Tours de Hanoï</h1>
@@ -33,6 +33,7 @@
     <button class="pill active" data-level="0">Facile · 3 disques</button>
     <button class="pill" data-level="1">Moyen · 4 disques</button>
     <button class="pill" data-level="2">Difficile · 5 disques</button>
+    <button class="pill" data-level="3">Expert · 6 disques</button>
   </div>
   <div class="statusbar">
     <span class="chip" id="moves">Coups : 0</span>
@@ -46,7 +47,7 @@
 </main>
 <script src="../assets/common.js"></script>
 <script>
-var LEVELS=[{disks:3},{disks:4},{disks:5}];
+var LEVELS=[{disks:3},{disks:4},{disks:5},{disks:6}];
 var level=0,disks=3,pegs=[[],[],[]],selected=-1,moves=0,over=false;
 var pegsEl=$('#pegs');
 

@@ -22,7 +22,7 @@
   .mem-card:focus-visible{outline:4px solid #fbbf24;outline-offset:2px;border-radius:16px}
 </style>
 </head>
-<body>
+<body class="game-page memory-page">
 <header class="topbar">
   <a class="btn btn-ghost" href="../index.html">← Accueil</a>
   <h1>🐼 Memory</h1>
@@ -33,6 +33,7 @@
     <button class="pill active" data-level="0">Facile · 6 paires</button>
     <button class="pill" data-level="1">Moyen · 8 paires</button>
     <button class="pill" data-level="2">Difficile · 10 paires</button>
+    <button class="pill" data-level="3">Expert · 12 paires</button>
   </div>
   <div class="statusbar">
     <span class="chip" id="moves">Coups : 0</span>
@@ -45,8 +46,8 @@
 </main>
 <script src="../assets/common.js"></script>
 <script>
-var EMOJIS=['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮'];
-var LEVELS=[{pairs:6,cols:4},{pairs:8,cols:4},{pairs:10,cols:5}];
+var EMOJIS=['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔'];
+var LEVELS=[{pairs:6,cols:4},{pairs:8,cols:4},{pairs:10,cols:5},{pairs:12,cols:6}];
 var board=$('#board');
 var level=0,deck=[],first=null,lock=false,moves=0,matched=0;
 

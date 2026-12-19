@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Les formes — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body class="game-page kids-page shapes-page">
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>Les formes</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="statusbar">
+    <span class="chip" id="score">Réussites : 0</span>
+    <span class="chip">4 formes</span>
+  </div>
+  <section class="panel kid-panel">
+    <p class="kid-question">Touche la forme <strong id="shapeName"></strong></p>
+    <div class="shape-target" id="target" aria-hidden="true"></div>
+    <div class="kid-choices" id="choices"></div>
+  </section>
+  <p class="message" id="message" aria-live="polite"></p>
+  <p class="hint">Observe la forme et trouve le même bouton. Il n’y a pas de mauvaise réponse définitive.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var SHAPES=[
+  {name:'rond',type:'shape-circle',color:'#f472b6'},
+  {name:'carré',type:'shape-square',color:'#60a5fa'},
+  {name:'triangle',type:'shape-triangle',color:'#fbbf24'},
+  {name:'étoile',type:'shape-star',color:'#a78bfa'}
+];
+var score=0,shapeTarget=null,locked=false;
+
+function message(t){ $('#message').textContent=t; }
+
+function makeShape(shape,large){
+  var el=document.createElement('span');
+  el.className='kid-shape '+shape.type+(large?' kid-shape-large':'');
+  el.style.background=shape.color;
+  return el;
+}
+
+function newRound(){
+  locked=false;
+  shapeTarget=pick(SHAPES);
+  var others=shuffle(SHAPES.filter(function(s){ return s.name!==shapeTarget.name; })).slice(0,2);
+  var choices=shuffle([shapeTarget].concat(others));
+  $('#shapeName').textContent=shapeTarget.name;
+  var target=$('#target');target.innerHTML='';target.appendChild(makeShape(shapeTarget,true));
+  var box=$('#choices');box.innerHTML='';
+  choices.forEach(function(shape){
+    var b=document.createElement('button');
+    b.type='button';b.className='kid-choice';
+    b.setAttribute('aria-label','Forme '+shape.name);
+    var label=document.createElement('span');label.textContent=shape.name;
+    b.appendChild(makeShape(shape,false));b.appendChild(label);
+    b.addEventListener('click',function(){ chooseShape(shape,b); });
+    box.appendChild(b);
+  });
+  message('Choisis la forme demandée.');
+}
+
+function chooseShape(shape,button){
+  if(locked) return;
+  if(shape.name===shapeTarget.name){
+    locked=true;score++;
+    $('#score').textContent='Réussites : '+score;
+    button.classList.add('correct');
+    message('Bravo ! La forme est bien : '+shape.name+'.');
+    beep(760,0.1,'triangle',0.05);
+    setTimeout(newRound,700);
+  }else{
+    button.classList.add('wrong');
+    message('Pas tout à fait. Observe et essaie encore.');
+    beep(180,0.12,'sawtooth',0.04);
+    setTimeout(function(){ button.classList.remove('wrong'); },350);
+  }
+}
+
+newRound();
+</script>
+</body>
+</html>

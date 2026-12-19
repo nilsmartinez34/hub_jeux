@@ -16,7 +16,7 @@
   .tetris-touch .tbtn[data-act="drop"]{grid-column:1 / -1;font-size:1.1rem}
 </style>
 </head>
-<body>
+<body class="game-page tetris-page">
 <header class="topbar">
   <a class="btn btn-ghost" href="../index.html">← Accueil</a>
   <h1>🧱 Tetris</h1>
@@ -27,6 +27,7 @@
     <button class="pill active" data-level="0">Facile · lent</button>
     <button class="pill" data-level="1">Moyen · normal</button>
     <button class="pill" data-level="2">Difficile · rapide</button>
+    <button class="pill" data-level="3">Expert · éclair</button>
   </div>
   <div class="statusbar">
     <span class="chip" id="score">Score : 0</span>
@@ -64,7 +65,7 @@ var SHAPES={
   T:{c:'#a78bfa',m:[[0,1,0],[1,1,1],[0,0,0]]},
   Z:{c:'#f87171',m:[[1,1,0],[0,1,1],[0,0,0]]}
 };
-var SPEEDS=[900,550,280];
+var SPEEDS=[900,550,280,140];
 var levelIndex=0,speed=SPEEDS[0];
 var board=[],current=null,nextPiece=null;
 var score=0,lines=0,dropCounter=0,lastTime=0,running=false,over=false;

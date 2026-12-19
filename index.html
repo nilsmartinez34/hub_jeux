@@ -6,74 +6,253 @@
 <title>Hub Jeux — La ludothèque</title>
 <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
+<body class="hub-page">
+<canvas id="bgfx"></canvas>
 <header class="hub-hero">
   <div class="hub-logo">🎮</div>
   <h1>Hub Jeux</h1>
-  <p>10 jeux de plateau · tactile &amp; clavier · dès 5 ans</p>
+  <p>16 jeux · un atelier de dessin · tactile &amp; clavier · dès 3 ans</p>
 </header>
-<main class="hub-grid">
-  <a class="game-card" style="--c1:#f472b6;--c2:#fb7185" href="games/memory.html">
-    <span class="game-emoji">🐼</span>
-    <span class="game-name">Memory</span>
-    <span class="game-desc">Retrouve les paires d'animaux cachées.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#60a5fa;--c2:#3b82f6" href="games/sudoku.html">
-    <span class="game-emoji">🔢</span>
-    <span class="game-name">Sudoku</span>
-    <span class="game-desc">Remplis la grille avec les chiffres.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#94a3b8;--c2:#475569" href="games/demineur.html">
-    <span class="game-emoji">💣</span>
-    <span class="game-name">Démineur</span>
-    <span class="game-desc">Démines le champ sans faire exploser une mine.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#a78bfa;--c2:#7c3aed" href="games/tetris.html">
-    <span class="game-emoji">🧱</span>
-    <span class="game-name">Tetris</span>
-    <span class="game-desc">Empile les blocs et complète les lignes.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#4ade80;--c2:#22c55e" href="games/morpion.html">
-    <span class="game-emoji">⭕</span>
-    <span class="game-name">Morpion</span>
-    <span class="game-desc">Aligne 3 symboles pour gagner, seul ou à deux.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#f87171;--c2:#ef4444" href="games/puissance4.html">
-    <span class="game-emoji">🔴</span>
-    <span class="game-name">Puissance 4</span>
-    <span class="game-desc">Aligne 4 jetons avant ton adversaire.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#2dd4bf;--c2:#14b8a6" href="games/taquin.html">
-    <span class="game-emoji">🧩</span>
-    <span class="game-name">Taquin</span>
-    <span class="game-desc">Glisse les tuiles pour les remettre dans l'ordre.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#fbbf24;--c2:#f59e0b" href="games/jeu-oie.html">
-    <span class="game-emoji">🎲</span>
-    <span class="game-name">Jeu de l'oie</span>
-    <span class="game-desc">Lance le dé, évite les pièges et atteins l'arrivée.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#38bdf8;--c2:#0ea5e9" href="games/bataille.html">
-    <span class="game-emoji">🚢</span>
-    <span class="game-name">Bataille navale</span>
-    <span class="game-desc">Coule la flotte ennemie case par case.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
-  <a class="game-card" style="--c1:#e879f9;--c2:#d946ef" href="games/hanoi.html">
-    <span class="game-emoji">🔺</span>
-    <span class="game-name">Tours de Hanoï</span>
-    <span class="game-desc">Déplace les disques sans jamais en poser un sur un plus petit.</span>
-    <span class="game-play">Jouer →</span>
-  </a>
+<div class="theme-picker" id="themePicker">
+  <span class="theme-label">Thème :</span>
+</div>
+<nav class="category-tabs" id="categoryTabs" aria-label="Catégories de jeux">
+  <button class="category-tab active" data-category="petits" aria-pressed="true">Petits</button>
+  <button class="category-tab" data-category="logique" aria-pressed="false">Logique</button>
+  <button class="category-tab" data-category="adresse" aria-pressed="false">Adresse</button>
+  <button class="category-tab" data-category="creation" aria-pressed="false">Créa</button>
+</nav>
+<main class="hub-categories" id="hubCategories">
+  <section class="category-section active" data-category="petits" aria-labelledby="cat-petits">
+    <div class="category-heading">
+      <h2 id="cat-petits">Petits jeux</h2>
+      <p>Des choix simples et visuels pour les 5 ans et moins.</p>
+    </div>
+    <div class="hub-grid">
+      <a class="game-card" style="--c1:#fbbf24;--c2:#f97316" href="games/couleurs.html">
+        <span class="game-emoji">●</span>
+        <span class="game-name">Les couleurs</span>
+        <span class="game-desc">Trouve la couleur demandée.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#a78bfa;--c2:#7c3aed" href="games/formes.html">
+        <span class="game-emoji">▲</span>
+        <span class="game-name">Les formes</span>
+        <span class="game-desc">Reconnais le rond, le carré et plus.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#4ade80;--c2:#16a34a" href="games/comptage.html">
+        <span class="game-emoji">123</span>
+        <span class="game-name">Comptons !</span>
+        <span class="game-desc">Compte de 1 à 5 ronds.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#f472b6;--c2:#fb7185" href="games/memory.html">
+        <span class="game-emoji">🐼</span>
+        <span class="game-name">Memory</span>
+        <span class="game-desc">Retrouve les paires d'animaux cachées.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+    </div>
+  </section>
+  <section class="category-section" data-category="logique" aria-labelledby="cat-logique" hidden>
+    <div class="category-heading">
+      <h2 id="cat-logique">Logique et réflexion</h2>
+      <p>Des grilles, des codes et des petits défis.</p>
+    </div>
+    <div class="hub-grid">
+      <a class="game-card" style="--c1:#60a5fa;--c2:#3b82f6" href="games/sudoku.html">
+        <span class="game-emoji">🔢</span>
+        <span class="game-name">Sudoku</span>
+        <span class="game-desc">Remplis la grille avec les chiffres.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#94a3b8;--c2:#475569" href="games/demineur.html">
+        <span class="game-emoji">💣</span>
+        <span class="game-name">Démineur</span>
+        <span class="game-desc">Démines le champ sans faire exploser une mine.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#818cf8;--c2:#4f46e5" href="games/mastermind.html">
+        <span class="game-emoji">🔐</span>
+        <span class="game-name">Mastermind</span>
+        <span class="game-desc">Cass le code secret coloré en un minimum d'essais.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#a3a3a3;--c2:#525252" href="games/nim.html">
+        <span class="game-emoji">🪙</span>
+        <span class="game-name">Nim</span>
+        <span class="game-desc">Jeu des jetons : prends le dernier pour gagner !</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#e879f9;--c2:#d946ef" href="games/hanoi.html">
+        <span class="game-emoji">🔺</span>
+        <span class="game-name">Tours de Hanoï</span>
+        <span class="game-desc">Déplace les disques sans jamais en poser un sur un plus petit.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#2dd4bf;--c2:#14b8a6" href="games/taquin.html">
+        <span class="game-emoji">🧩</span>
+        <span class="game-name">Taquin</span>
+        <span class="game-desc">Glisse les tuiles pour les remettre dans l'ordre.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+    </div>
+  </section>
+  <section class="category-section" data-category="adresse" aria-labelledby="cat-adresse" hidden>
+    <div class="category-heading">
+      <h2 id="cat-adresse">Adresse et stratégie</h2>
+      <p>Des plateaux pour réfléchir et bien viser.</p>
+    </div>
+    <div class="hub-grid">
+      <a class="game-card" style="--c1:#a78bfa;--c2:#7c3aed" href="games/tetris.html">
+        <span class="game-emoji">🧱</span>
+        <span class="game-name">Tetris</span>
+        <span class="game-desc">Empile les blocs et complète les lignes.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#4ade80;--c2:#22c55e" href="games/morpion.html">
+        <span class="game-emoji">⭕</span>
+        <span class="game-name">Morpion</span>
+        <span class="game-desc">Aligne 3 symboles pour gagner, seul ou à deux.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#f87171;--c2:#ef4444" href="games/puissance4.html">
+        <span class="game-emoji">🔴</span>
+        <span class="game-name">Puissance 4</span>
+        <span class="game-desc">Aligne 4 jetons avant ton adversaire.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#38bdf8;--c2:#0ea5e9" href="games/bataille.html">
+        <span class="game-emoji">🚢</span>
+        <span class="game-name">Bataille navale</span>
+        <span class="game-desc">Coule la flotte ennemie case par case.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#fbbf24;--c2:#f59e0b" href="games/jeu-oie.html">
+        <span class="game-emoji">🎲</span>
+        <span class="game-name">Jeu de l'oie</span>
+        <span class="game-desc">Lance le dé, évite les pièges et atteins l'arrivée.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#84cc16;--c2:#65a30d" href="games/labyrinthe.html">
+        <span class="game-emoji">🗺️</span>
+        <span class="game-name">Labyrinthe</span>
+        <span class="game-desc">Guide ton explorateur jusqu'au drapeau d'arrivée.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+    </div>
+  </section>
+  <section class="category-section" data-category="creation" aria-labelledby="cat-creation" hidden>
+    <div class="category-heading">
+      <h2 id="cat-creation">Créativité</h2>
+      <p>À toi de créer et de sauvegarder tes œuvres.</p>
+    </div>
+    <div class="hub-grid">
+      <a class="game-card" style="--c1:#fb7185;--c2:#c026d3" href="games/dessin.html">
+        <span class="game-emoji">🎨</span>
+        <span class="game-name">Atelier Dessin</span>
+        <span class="game-desc">Pinceaux, formes, émoticônes : crée et sauvegarde tes œuvres.</span>
+        <span class="game-play">Créer →</span>
+      </a>
+    </div>
+  </section>
 </main>
-<footer class="hub-footer">Fait pour les petits joueurs — clique sur une carte pour commencer la partie !</footer>
+<footer class="hub-footer">Choisis une catégorie, puis une carte pour commencer !</footer>
+<script src="assets/common.js"></script>
+<script>
+/* ---------- Sélecteur de thèmes ---------- */
+var THEMES=[
+  {id:'arc',label:'Arc-en-ciel',colors:['#c7d2fe','#f5d0fe','#fde68a']},
+  {id:'ocean',label:'Océan',colors:['#a5f3fc','#bfdbfe','#c7d2fe']},
+  {id:'sunset',label:'Coucher de soleil',colors:['#fecaca','#fdba74','#fde68a']},
+  {id:'candy',label:'Bonbon',colors:['#fbcfe8','#e9d5ff','#bae6fd']},
+  {id:'forest',label:'Forêt',colors:['#bbf7d0','#d9f99d','#fef08a']},
+  {id:'neon',label:'Néon',colors:['#0f172a','#1e1b4b','#312e81']}
+];
+var picker=$('#themePicker');
+var currentTheme=document.documentElement.getAttribute('data-theme')||'arc';
+THEMES.forEach(function(t){
+  var b=document.createElement('button');
+  b.className='theme-dot'+(t.id===currentTheme?' active':'');
+  b.title=t.label;
+  b.setAttribute('aria-label','Thème '+t.label);
+  b.style.background='linear-gradient(135deg,'+t.colors.join(',')+')';
+  b.addEventListener('click',function(){
+    currentTheme=t.id;
+    document.documentElement.setAttribute('data-theme',t.id);
+    try{ localStorage.setItem('hub-theme',t.id); }catch(e){}
+    $$('.theme-dot').forEach(function(x){ x.classList.toggle('active',x===b); });
+    beep(660,0.07,'triangle',0.04);
+  });
+  picker.appendChild(b);
+});
+
+/* ---------- Filtres de catégories ---------- */
+var categoryButtons=$$('#categoryTabs .category-tab');
+var categorySections=$$('.category-section');
+function showCategory(id){
+  categoryButtons.forEach(function(b){
+    var active=b.dataset.category===id;
+    b.classList.toggle('active',active);
+    b.setAttribute('aria-pressed',active?'true':'false');
+  });
+  categorySections.forEach(function(section){
+    var active=section.dataset.category===id;
+    section.classList.toggle('active',active);
+    section.hidden=!active;
+  });
+  try{ localStorage.setItem('hub-category',id); }catch(e){}
+}
+categoryButtons.forEach(function(b){
+  b.addEventListener('click',function(){ showCategory(b.dataset.category); beep(520,0.05); });
+});
+var savedCategory='petits';
+try{ savedCategory=localStorage.getItem('hub-category')||'petits'; }catch(e){}
+if(!categoryButtons.some(function(b){ return b.dataset.category===savedCategory; })) savedCategory='petits';
+showCategory(savedCategory);
+
+/* ---------- Particules de fond ---------- */
+(function(){
+  var cv=$('#bgfx');
+  var ctx=cv.getContext('2d');
+  var dpr=window.devicePixelRatio||1;
+  var W,H,parts=[];
+  var colors=['#ffffff','#fde68a','#f5d0fe','#a5f3fc','#bbf7d0'];
+  function resize(){
+    W=window.innerWidth;H=window.innerHeight;
+    cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  function spawn(){
+    parts=[];
+    for(var i=0;i<45;i++){
+      parts.push({
+        x:Math.random()*W,y:Math.random()*H,
+        r:4+Math.random()*10,
+        vx:(Math.random()-0.5)*0.35,vy:-0.2-Math.random()*0.45,
+        c:colors[Math.floor(Math.random()*colors.length)],
+        a:0.25+Math.random()*0.35
+      });
+    }
+  }
+  function tick(){
+    requestAnimationFrame(tick);
+    ctx.clearRect(0,0,W,H);
+    for(var i=0;i<parts.length;i++){
+      var p=parts[i];
+      p.x+=p.vx;p.y+=p.vy;
+      if(p.y<-20){ p.y=H+20; p.x=Math.random()*W; }
+      if(p.x<-20) p.x=W+20;
+      if(p.x>W+20) p.x=-20;
+      ctx.globalAlpha=p.a;
+      ctx.fillStyle=p.c;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+    }
+    ctx.globalAlpha=1;
+  }
+  window.addEventListener('resize',function(){ resize(); });
+  resize();spawn();tick();
+})();
+</script>
 </body>
 </html>

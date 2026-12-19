@@ -30,7 +30,7 @@
   .numpad .btn{min-width:56px;font-size:1.25rem}
 </style>
 </head>
-<body>
+<body class="game-page sudoku-page">
 <header class="topbar">
   <a class="btn btn-ghost" href="../index.html">← Accueil</a>
   <h1>🔢 Sudoku</h1>
@@ -41,6 +41,7 @@
     <button class="pill active" data-level="0">Facile · 4×4</button>
     <button class="pill" data-level="1">Moyen · 9×9</button>
     <button class="pill" data-level="2">Difficile · 9×9</button>
+    <button class="pill" data-level="3">Expert · 9×9 · 24 indices</button>
   </div>
   <div class="statusbar">
     <span class="chip" id="filled">Cases : 0</span>
@@ -58,7 +59,8 @@
 var LEVELS=[
   {size:4,givens:8},
   {size:9,givens:45},
-  {size:9,givens:30}
+  {size:9,givens:30},
+  {size:9,givens:24}
 ];
 var level=0,size=4,box=2;
 var solution=[],grid=[],given=[],selected={r:0,c:0},errors=0,filled=0;

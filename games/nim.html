@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nim — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .heaps{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+  .heap{
+    background:#fafafa;border-radius:18px;padding:14px;box-shadow:var(--shadow-sm);
+    display:flex;flex-direction:column;gap:10px;align-items:center;min-width:150px;
+  }
+  .heap h2{font-size:1.1rem}
+  .heap-count{font-size:2rem;font-weight:800;color:#525252}
+  .heap-coins{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;max-width:130px;font-size:1.5rem;min-height:44px}
+  .heap-actions{display:flex;gap:6px}
+  .heap-actions .btn{min-width:48px;padding:6px 12px}
+</style>
+</head>
+<body class="game-page nim-page">
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🪙 Nim</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="modes">
+    <button class="pill active" data-mode="ai">🤖 contre l'IA</button>
+    <button class="pill" data-mode="2p">👫 2 joueurs</button>
+  </div>
+  <div class="pills" id="levels">
+    <button class="pill active" data-level="0">Facile · petits tas</button>
+    <button class="pill" data-level="1">Moyen · tas classiques</button>
+    <button class="pill" data-level="2">Difficile · grande IA</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="turn">Tour de : 🧒 Toi</span>
+    <span class="chip" id="scores">Toi 0 · IA 0</span>
+  </div>
+  <section class="panel">
+    <div class="heaps" id="heaps"></div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint">À chaque tour, prends 1, 2 ou 3 jetons dans UN seul tas. Celui qui prend le dernier jeton gagne la partie !</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var LEVELS=[
+  {heaps:[3,4,5],aiLevel:0},
+  {heaps:[3,5,7],aiLevel:1},
+  {heaps:[5,7,9],aiLevel:2}
+];
+var level=0,vsAI=true,heaps=[],current=0,over=false;
+var scores={human:0,ai:0};
+
+function newGame(){
+  heaps=LEVELS[level].heaps.slice();
+  current=0;over=false;
+  render();updateStatus();
+  message(vsAI?'À toi de jouer ! Prends 1, 2 ou 3 jetons.':'À 🧒 de jouer !');
+}
+
+function render(){
+  var container=$('#heaps');
+  container.innerHTML='';
+  heaps.forEach(function(count,i){
+    (function(i){
+      var card=document.createElement('div');
+      card.className='heap';
+      var title=document.createElement('h2');
+      title.textContent='Tas '+(i+1);
+      var num=document.createElement('div');
+      num.className='heap-count';num.textContent=count;
+      var coins=document.createElement('div');
+      coins.className='heap-coins';
+      for(var k=0;k<count;k++){
+        var c=document.createElement('span');c.textContent='🪙';
+        coins.appendChild(c);
+      }
+      var actions=document.createElement('div');
+      actions.className='heap-actions';
+      for(var take=1;take<=3;take++){
+        (function(take){
+          var b=document.createElement('button');
+          b.className='btn btn-primary';
+          b.textContent='−'+take;
+          b.disabled=over||count<take||(vsAI&&current===1);
+          b.setAttribute('aria-label','Prendre '+take+' jetons du tas '+(i+1));
+          b.addEventListener('click',function(){ play(i,take); });
+          actions.appendChild(b);
+        })(take);
+      }
+      card.appendChild(title);card.appendChild(num);card.appendChild(coins);card.appendChild(actions);
+      container.appendChild(card);
+    })(i);
+  });
+}
+
+function legalMoves(){
+  var moves=[];
+  heaps.forEach(function(count,i){
+    for(var take=1;take<=Math.min(3,count);take++) moves.push({heap:i,take:take});
+  });
+  return moves;
+}
+
+function play(heap,take){
+  if(over||heaps[heap]<take) return;
+  if(vsAI&&current===1) return;
+  heaps[heap]-=take;
+  beep(420+take*70,0.08,'triangle',0.05);
+  render();
+  if(heaps[0]===0&&heaps[1]===0&&heaps[2]===0){
+    endGame(current);
+    return;
+  }
+  current=1-current;
+  updateStatus();
+  if(vsAI&&current===1){
+    message('🤖 L\'IA réfléchit...');
+    setTimeout(aiMove,700);
+  }else{
+    message(vsAI?'À toi de jouer !':'À 🟡 de jouer !');
+  }
+}
+
+function aiMove(){
+  if(over) return;
+  var aiLevel=LEVELS[level].aiLevel;
+  var move=null;
+  if(aiLevel>=1&&Math.random()<(aiLevel===2?1:0.5)) move=xorMove();
+  if(!move){
+    var moves=legalMoves();
+    move=pick(moves);
+  }
+  if(!move) return;
+  heaps[move.heap]-=move.take;
+  beep(420+move.take*70,0.08,'triangle',0.05);
+  render();
+  if(heaps[0]===0&&heaps[1]===0&&heaps[2]===0){
+    endGame(1);
+    return;
+  }
+  current=0;
+  updateStatus();
+  message('À toi de jouer !');
+}
+
+function xorMove(){
+  var xs=heaps[0]^heaps[1]^heaps[2];
+  if(xs===0) return null;
+  for(var i=0;i<3;i++){
+    var target=heaps[i]^xs;
+    if(target<heaps[i]){
+      var take=heaps[i]-target;
+      if(take>=1&&take<=3) return {heap:i,take:take};
+    }
+  }
+  return null;
+}
+
+function endGame(winner){
+  over=true;
+  if(vsAI){
+    if(winner===0){ scores.human++;fanfare();confetti(); }
+    else{ scores.ai++;beep(110,0.6,'sawtooth',0.05); }
+  }
+  updateStatus();
+  var name=winner===0?(vsAI?'Toi 🧒':'🧒'): (vsAI?'L\'IA 🤖':'🟡');
+  message(name+' a pris le dernier jeton et gagne !');
+  showWin({emoji:winner===0?'🏆':'🪙',title:name+' a gagné !',
+    text:vsAI?'Score — Toi '+scores.human+' · IA '+scores.ai:'Revanche ?',
+    onReplay:newGame});
+}
+
+function updateStatus(){
+  $('#turn').textContent='Tour de : '+(current===0?(vsAI?'🧒 Toi':'🧒 Joueur 1'):'🤖 IA');
+  $('#scores').textContent=vsAI?('Toi '+scores.human+' · IA '+scores.ai):'🧒 '+scores.human+' · 🟡 '+scores.ai;
+}
+
+$$('#modes .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    vsAI=p.dataset.mode==='ai';
+    $$('#modes .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    $('#levels').style.display=vsAI?'flex':'none';
+    newGame();
+  });
+});
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    level=parseInt(p.dataset.level,10);
+    $$('#levels .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    newGame();
+  });
+});
+
+newGame();
+</script>
+</body>
+</html>

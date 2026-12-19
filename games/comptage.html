@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comptons — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body class="game-page kids-page counting-page">
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>Comptons !</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="statusbar">
+    <span class="chip" id="score">Réussites : 0</span>
+    <span class="chip">De 1 à 5</span>
+  </div>
+  <section class="panel kid-panel">
+    <p class="kid-question">Combien de ronds vois-tu ?</p>
+    <div class="count-display" id="countDisplay" aria-label="Objets à compter"></div>
+    <div class="kid-choices number-choices" id="choices"></div>
+  </section>
+  <p class="message" id="message" aria-live="polite"></p>
+  <p class="hint">Compte les ronds un par un, puis touche le bon nombre.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var score=0,locked=false;
+
+function message(t){ $('#message').textContent=t; }
+
+function newRound(){
+  locked=false;
+  var count=1+Math.floor(Math.random()*5);
+  var display=$('#countDisplay');display.innerHTML='';
+  display.setAttribute('aria-label',count+' ronds à compter');
+  for(var i=0;i<count;i++){
+    var dot=document.createElement('span');
+    dot.className='count-dot';
+    dot.style.background=['#f472b6','#60a5fa','#fbbf24','#4ade80','#a78bfa'][i];
+    display.appendChild(dot);
+  }
+  var numbers=shuffle([1,2,3,4,5].filter(function(n){ return n!==count; })).slice(0,2);
+  numbers.push(count);numbers=shuffle(numbers);
+  var box=$('#choices');box.innerHTML='';
+  numbers.forEach(function(n){
+    var b=document.createElement('button');
+    b.type='button';b.className='kid-choice kid-number';b.textContent=n;
+    b.setAttribute('aria-label',n);
+    b.addEventListener('click',function(){ chooseNumber(n,b); });
+    box.appendChild(b);
+  });
+  message('Compte les ronds, puis choisis un nombre.');
+}
+
+function chooseNumber(n,button){
+  if(locked) return;
+  var count=parseInt($('#countDisplay').getAttribute('aria-label'),10);
+  if(n===count){
+    locked=true;score++;
+    $('#score').textContent='Réussites : '+score;
+    button.classList.add('correct');
+    message('Bravo ! Il y a bien '+n+' rond'+(n>1?'s':'')+'.');
+    beep(760,0.1,'triangle',0.05);
+    setTimeout(newRound,700);
+  }else{
+    button.classList.add('wrong');
+    message('Compte encore une fois et réessaie.');
+    beep(180,0.12,'sawtooth',0.04);
+    setTimeout(function(){ button.classList.remove('wrong'); },350);
+  }
+}
+
+newRound();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Les couleurs — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body class="game-page kids-page colors-page">
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>Les couleurs</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="statusbar">
+    <span class="chip" id="score">Réussites : 0</span>
+    <span class="chip">6 couleurs</span>
+  </div>
+  <section class="panel kid-panel">
+    <p class="kid-question">Touche la couleur <strong id="colorName"></strong></p>
+    <div class="color-target" id="target" aria-hidden="true"></div>
+    <div class="kid-choices" id="choices"></div>
+  </section>
+  <p class="message" id="message" aria-live="polite"></p>
+  <p class="hint">Regarde la couleur, puis touche le bon bouton. Tu peux recommencer autant de fois que tu veux.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var COLORS=[
+  {name:'rouge',hex:'#ef4444'},
+  {name:'bleu',hex:'#3b82f6'},
+  {name:'vert',hex:'#22c55e'},
+  {name:'jaune',hex:'#facc15'},
+  {name:'violet',hex:'#a855f7'},
+  {name:'orange',hex:'#f97316'}
+];
+var score=0,colorTarget=null,locked=false;
+
+function message(t){ $('#message').textContent=t; }
+
+function newRound(){
+  locked=false;
+  colorTarget=pick(COLORS);
+  var others=shuffle(COLORS.filter(function(c){ return c.name!==colorTarget.name; })).slice(0,2);
+  var choices=shuffle([colorTarget].concat(others));
+  $('#colorName').textContent=colorTarget.name;
+  $('#target').style.background=colorTarget.hex;
+  var box=$('#choices');
+  box.innerHTML='';
+  choices.forEach(function(color){
+    var b=document.createElement('button');
+    b.type='button';b.className='kid-choice';
+    b.setAttribute('aria-label','Couleur '+color.name);
+    var swatch=document.createElement('span');
+    swatch.className='choice-swatch';swatch.style.background=color.hex;
+    var label=document.createElement('span');label.textContent=color.name;
+    b.appendChild(swatch);b.appendChild(label);
+    b.addEventListener('click',function(){ chooseColor(color,b); });
+    box.appendChild(b);
+  });
+  message('Choisis la couleur demandée.');
+}
+
+function chooseColor(color,button){
+  if(locked) return;
+  if(color.name===colorTarget.name){
+    locked=true;score++;
+    $('#score').textContent='Réussites : '+score;
+    button.classList.add('correct');
+    message('Bravo ! C’est bien la couleur '+color.name+'.');
+    beep(760,0.1,'triangle',0.05);
+    setTimeout(newRound,700);
+  }else{
+    button.classList.add('wrong');
+    message('Pas tout à fait. Essaie une autre couleur.');
+    beep(180,0.12,'sawtooth',0.04);
+    setTimeout(function(){ button.classList.remove('wrong'); },350);
+  }
+}
+
+newRound();
+</script>
+</body>
+</html>

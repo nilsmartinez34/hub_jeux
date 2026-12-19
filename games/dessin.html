@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atelier Dessin — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .tool-row,.color-row,.size-row,.action-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;margin-bottom:10px}
+  .tool-btn{min-width:52px;min-height:48px;border-radius:14px;border:3px solid transparent;background:#f3f4f6;font-size:1.3rem;padding:4px 10px}
+  .tool-btn.active{border-color:#6c5ce7;background:#ede9fe}
+  .color-dot{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:var(--shadow-sm);padding:0}
+  .color-dot.active{outline:3px solid #111827;outline-offset:2px;transform:scale(1.12)}
+  input[type="color"]{width:46px;height:46px;border:none;background:none;padding:0;cursor:pointer}
+  input[type="text"]{
+    min-height:48px;border-radius:999px;border:3px solid #e5e7eb;padding:8px 18px;
+    font:inherit;min-width:200px;flex:1;max-width:320px;
+  }
+  #pad{
+    display:block;width:100%;max-width:900px;height:auto;margin:0 auto;
+    background:#fff;border-radius:16px;box-shadow:var(--shadow-sm);
+    touch-action:none;cursor:crosshair;
+  }
+  #gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}
+  .gal-card{background:#f8fafc;border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center}
+  .gal-card img{width:100%;border-radius:8px;cursor:pointer;background:#fff}
+  .gal-cap{font-size:.85rem;font-weight:700;text-align:center;word-break:break-word}
+  .gal-del{min-height:36px;padding:4px 12px;font-size:.9rem}
+  .emoji-btn{font-size:1.5rem;min-width:48px;min-height:48px;border-radius:12px;border:3px solid transparent;background:#fff7ed;padding:0}
+  .emoji-btn.active{border-color:#f59e0b;background:#ffedd5}
+</style>
+</head>
+<body class="game-page draw-page">
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🎨 Atelier Dessin</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <section class="panel">
+    <div class="tool-row" id="tools">
+      <button class="tool-btn active" data-tool="brush" title="Pinceau">✏️</button>
+      <button class="tool-btn" data-tool="eraser" title="Gomme">🧽</button>
+      <button class="tool-btn" data-tool="line" title="Ligne">📐</button>
+      <button class="tool-btn" data-tool="rect" title="Rectangle">⬜</button>
+      <button class="tool-btn" data-tool="ellipse" title="Ellipse">⭕</button>
+      <button class="tool-btn" data-tool="stamp" title="Tampon émoticône">😀</button>
+    </div>
+    <div class="color-row" id="palette"></div>
+    <div class="size-row">
+      <button class="tool-btn size-btn" data-size="4" title="Petit pinceau">🔸</button>
+      <button class="tool-btn size-btn active" data-size="10" title="Pinceau moyen">🔹</button>
+      <button class="tool-btn size-btn" data-size="22" title="Gros pinceau">🔶</button>
+    </div>
+    <div class="tool-row" id="emojis"></div>
+    <canvas id="pad"></canvas>
+    <div class="action-row draw-actions" style="margin-top:12px">
+      <button class="btn btn-ghost" id="undoBtn">↩️ Annuler</button>
+      <button class="btn btn-danger" id="clearBtn">🗑️ Effacer</button>
+      <button class="btn btn-good" id="pngBtn">⬇️ PNG</button>
+    </div>
+    <div class="action-row draw-save">
+      <input type="text" id="drawName" placeholder="Nom de ton dessin..." maxlength="40">
+      <button class="btn btn-primary" id="saveBtn">💾 Sauvegarder</button>
+    </div>
+    <h2 class="gallery-title" style="margin-top:10px;text-align:center">🖼️ Mes dessins</h2>
+    <div id="gallery"></div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint">Dessine au doigt ou à la souris. Choisis un outil, une couleur, une taille, puis touche la toile. Clique sur un dessin de la galerie pour le recharger.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var canvas=$('#pad'),ctx=canvas.getContext('2d');
+var W=900,H=600;
+canvas.width=W;canvas.height=H;
+var snapCanvas=document.createElement('canvas');
+snapCanvas.width=W;snapCanvas.height=H;
+var snapCtx=snapCanvas.getContext('2d');
+
+var tool='brush',color='#ef4444',brushSize=10,stamp='😀';
+var drawing=false,startX=0,startY=0,hasSnapshot=false;
+var undoStack=[];
+var STORAGE_KEY='hub-drawings';
+
+var COLORS=['#ef4444','#f97316','#f59e0b','#facc15','#84cc16','#22c55e','#10b981','#14b8a6','#06b6d4','#3b82f6','#6366f1','#8b5cf6','#a855f7','#ec4899','#f472b6','#78350f','#111827','#ffffff'];
+var EMOJIS=['😀','😎','🐶','🐱','🦄','🐼','🌈','⭐','🌸','🔥','💧','🍕','🍩','🚀','⚽','🎈'];
+
+function message(t){ $('#message').textContent=t; }
+function initCanvas(){ ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H); }
+initCanvas();
+
+function pos(e){
+  var rect=canvas.getBoundingClientRect();
+  return {x:(e.clientX-rect.left)*(W/rect.width),y:(e.clientY-rect.top)*(H/rect.height)};
+}
+
+function pushUndo(){
+  undoStack.push(canvas.toDataURL());
+  if(undoStack.length>12) undoStack.shift();
+}
+
+canvas.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  pushUndo();
+  drawing=true;
+  var p=pos(e);startX=p.x;startY=p.y;
+  if(tool==='brush'||tool==='eraser'){
+    ctx.strokeStyle=tool==='eraser'?'#ffffff':color;
+    ctx.lineWidth=tool==='eraser'?brushSize*4:brushSize;
+    ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+0.01,p.y);ctx.stroke();
+  }else if(tool==='stamp'){
+    ctx.font='52px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(stamp,p.x,p.y);
+    drawing=false;
+  }else{
+    snapCtx.drawImage(canvas,0,0);
+    hasSnapshot=true;
+  }
+  beep(440,0.04,'square',0.02);
+});
+
+canvas.addEventListener('pointermove',function(e){
+  if(!drawing) return;
+  var p=pos(e);
+  if(tool==='brush'||tool==='eraser'){
+    ctx.lineTo(p.x,p.y);ctx.stroke();
+  }else if(hasSnapshot){
+    ctx.drawImage(snapCanvas,0,0);
+    ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=brushSize;
+    if(tool==='line'){
+      ctx.beginPath();ctx.moveTo(startX,startY);ctx.lineTo(p.x,p.y);ctx.stroke();
+    }else if(tool==='rect'){
+      ctx.strokeRect(startX,startY,p.x-startX,p.y-startY);
+    }else if(tool==='ellipse'){
+      ctx.beginPath();
+      ctx.ellipse((startX+p.x)/2,(startY+p.y)/2,Math.abs(p.x-startX)/2,Math.abs(p.y-startY)/2,0,0,Math.PI*2);
+      ctx.stroke();
+    }
+  }
+});
+
+function endDraw(){ drawing=false;hasSnapshot=false; }
+canvas.addEventListener('pointerup',endDraw);
+canvas.addEventListener('pointercancel',endDraw);
+
+/* ---------- Outils ---------- */
+$$('#tools .tool-btn').forEach(function(b){
+  b.addEventListener('click',function(){
+    tool=b.dataset.tool;
+    $$('#tools .tool-btn').forEach(function(x){ x.classList.toggle('active',x===b); });
+    beep(520,0.05);
+  });
+});
+
+/* ---------- Palette ---------- */
+var palette=$('#palette');
+COLORS.forEach(function(c){
+  var b=document.createElement('button');
+  b.className='color-dot'+(c===color?' active':'');
+  b.style.background=c;
+  b.title=c;
+  b.setAttribute('aria-label','Couleur '+c);
+  b.addEventListener('click',function(){ setColor(c); });
+  palette.appendChild(b);
+});
+var custom=document.createElement('input');
+custom.type='color';custom.value=color;custom.title='Couleur personnalisée';
+custom.addEventListener('input',function(){ setColor(custom.value); });
+palette.appendChild(custom);
+
+function setColor(c){
+  color=c;
+  if(tool==='eraser'||tool==='stamp'){
+    tool='brush';
+    $$('#tools .tool-btn').forEach(function(x){ x.classList.toggle('active',x.dataset.tool==='brush'); });
+  }
+  custom.value=c;
+  $$('#palette .color-dot').forEach(function(x){ x.classList.toggle('active',x.style.background===c||x.title===c); });
+  beep(560,0.04);
+}
+
+/* ---------- Tailles ---------- */
+$$('.size-btn').forEach(function(b){
+  b.addEventListener('click',function(){
+    brushSize=parseInt(b.dataset.size,10);
+    $$('.size-btn').forEach(function(x){ x.classList.toggle('active',x===b); });
+    beep(520,0.05);
+  });
+});
+
+/* ---------- Tampons émoticônes ---------- */
+var emojiRow=$('#emojis');
+EMOJIS.forEach(function(em){
+  var b=document.createElement('button');
+  b.className='emoji-btn';b.textContent=em;
+  b.setAttribute('aria-label','Tampon '+em);
+  b.addEventListener('click',function(){
+    stamp=em;tool='stamp';
+    $$('#tools .tool-btn').forEach(function(x){ x.classList.toggle('active',x.dataset.tool==='stamp'); });
+    $$('#emojis .emoji-btn').forEach(function(x){ x.classList.toggle('active',x===b); });
+    beep(620,0.05);
+  });
+  emojiRow.appendChild(b);
+});
+
+/* ---------- Actions ---------- */
+$('#undoBtn').addEventListener('click',function(){
+  if(!undoStack.length){ message('Rien à annuler.'); return; }
+  var img=new Image();
+  img.onload=function(){ ctx.drawImage(img,0,0); };
+  img.src=undoStack.pop();
+  beep(360,0.06);
+});
+
+$('#clearBtn').addEventListener('click',function(){
+  pushUndo();
+  initCanvas();
+  message('Toile effacée. À toi de créer !');
+  beep(240,0.1);
+});
+
+$('#pngBtn').addEventListener('click',function(){
+  var a=document.createElement('a');
+  a.download=($('#drawName').value.trim()||'mon-dessin')+'.png';
+  a.href=canvas.toDataURL('image/png');
+  a.click();
+  message('Image PNG téléchargée !');
+  beep(660,0.08,'triangle');
+});
+
+/* ---------- Sauvegarde et galerie ---------- */
+function getDrawings(){
+  try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); }catch(e){ return []; }
+}
+
+$('#saveBtn').addEventListener('click',function(){
+  var name=$('#drawName').value.trim()||('Dessin '+(getDrawings().length+1));
+  var list=getDrawings();
+  list.unshift({id:Date.now(),name:name,date:new Date().toLocaleDateString('fr-FR'),image:canvas.toDataURL('image/jpeg',0.8)});
+  if(list.length>20) list.length=20;
+  try{
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(list));
+    message('Dessin « '+name+' » sauvegardé dans ta galerie !');
+    beep(880,0.1,'triangle',0.05);
+    renderGallery();
+  }catch(e){
+    message('Stockage plein : supprime un dessin ou télécharge-le en PNG.');
+  }
+});
+
+function renderGallery(){
+  var gal=$('#gallery');
+  gal.innerHTML='';
+  var list=getDrawings();
+  if(!list.length){
+    gal.innerHTML='<p class="hint" style="grid-column:1/-1">Aucun dessin sauvegardé pour le moment. Crée ton premier chef-d\'œuvre !</p>';
+    return;
+  }
+  list.forEach(function(d){
+    var card=document.createElement('div');
+    card.className='gal-card';
+    var img=document.createElement('img');
+    img.src=d.image;img.alt=d.name;img.title='Clique pour charger';
+    img.addEventListener('click',function(){ loadDrawing(d); });
+    var cap=document.createElement('div');
+    cap.className='gal-cap';cap.textContent=d.name;
+    var del=document.createElement('button');
+    del.className='btn btn-danger gal-del';del.textContent='🗑 Supprimer';
+    del.addEventListener('click',function(){ deleteDrawing(d.id); });
+    card.appendChild(img);card.appendChild(cap);card.appendChild(del);
+    gal.appendChild(card);
+  });
+}
+
+function loadDrawing(d){
+  var img=new Image();
+  img.onload=function(){
+    initCanvas();
+    ctx.drawImage(img,0,0,W,H);
+    undoStack=[];
+    $('#drawName').value=d.name;
+    message('Dessin « '+d.name+' » chargé sur la toile.');
+    beep(620,0.08,'triangle');
+  };
+  img.src=d.image;
+}
+
+function deleteDrawing(id){
+  var list=getDrawings().filter(function(d){ return d.id!==id; });
+  try{ localStorage.setItem(STORAGE_KEY,JSON.stringify(list)); }catch(e){}
+  renderGallery();
+  message('Dessin supprimé.');
+}
+
+renderGallery();
+message('Bienvenue dans ton atelier ! Choisis un outil et amuse-toi.');
+</script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mastermind — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .mm-row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:8px}
+  .mm-pawn{width:44px;height:44px;border-radius:50%;border:3px solid #e5e7eb;background:#fff;padding:0;flex-shrink:0}
+  .mm-pawn.filled{border-color:#fff;box-shadow:var(--shadow-sm)}
+  .mm-pawn.selected{outline:4px solid #f59e0b;outline-offset:2px}
+  .mm-pawn.color-btn{width:48px;height:48px;border:none}
+  .mm-pawn.color-btn:hover{transform:scale(1.12)}
+  .mm-score{display:flex;gap:6px;font-size:1.1rem;min-width:80px;justify-content:center}
+  .mm-label{font-weight:700;color:var(--ink-soft);min-width:70px;text-align:right}
+  .mm-history{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;max-height:280px;overflow:hidden;padding:4px}
+  .mm-secret{display:flex;gap:8px;justify-content:center;margin-top:8px}
+</style>
+</head>
+<body class="game-page mastermind-page">
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>🔐 Mastermind</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="levels">
+    <button class="pill active" data-level="0">Facile · 12 essais</button>
+    <button class="pill" data-level="1">Moyen · 10 essais</button>
+    <button class="pill" data-level="2">Difficile · 8 essais</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="attempts">Essai : 1</span>
+    <span class="chip" id="legend">⚫ bien placé · ⚪ mauvaise place</span>
+  </div>
+  <section class="panel">
+    <div class="mm-history" id="history"></div>
+    <div class="mm-row" id="currentRow"></div>
+    <div class="mm-row" id="palette"></div>
+    <div class="mm-row">
+      <button class="btn btn-ghost" id="clearBtn">Effacer la ligne</button>
+      <button class="btn btn-primary btn-big" id="validateBtn">Valider ✔</button>
+    </div>
+    <div id="secretZone"></div>
+  </section>
+  <p class="message" id="message"></p>
+  <p class="hint">Devine le code de 4 couleurs. ⚫ = bonne couleur au bout de la bonne place, ⚪ = bonne couleur mais mal placée. Touche une couleur puis une case pour la placer.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+var COLORS=[
+  {name:'rouge',hex:'#ef4444'},
+  {name:'bleu',hex:'#3b82f6'},
+  {name:'vert',hex:'#22c55e'},
+  {name:'jaune',hex:'#facc15'},
+  {name:'violet',hex:'#a855f7'},
+  {name:'orange',hex:'#f97316'}
+];
+var LEVELS=[
+  {colors:4,maxAttempts:12,duplicates:true},
+  {colors:6,maxAttempts:10,duplicates:true},
+  {colors:6,maxAttempts:8,duplicates:false}
+];
+var level=0,secret=[],current=[null,null,null,null],selectedSlot=0;
+var history=[],over=false;
+
+function newGame(){
+  var cfg=LEVELS[level];
+  secret=[];
+  for(var i=0;i<4;i++){
+    var c;
+    do{ c=Math.floor(Math.random()*cfg.colors); }while(!cfg.duplicates&&secret.indexOf(c)!==-1);
+    secret.push(c);
+  }
+  current=[null,null,null,null];
+  selectedSlot=0;history=[];over=false;
+  $('#secretZone').innerHTML='';
+  render();updateStatus();
+  message('Cass le code secret en '+cfg.maxAttempts+' essais maximum !');
+}
+
+function scoreGuess(guess){
+  var exact=0,present=0,i,j;
+  var used=[false,false,false,false];
+  for(i=0;i<4;i++){
+    if(guess[i]===secret[i]){ exact++;used[i]=true; }
+  }
+  for(i=0;i<4;i++){
+    if(guess[i]===secret[i]) continue;
+    for(j=0;j<4;j++){
+      if(!used[j]&&secret[j]===guess[i]){ present++;used[j]=true;break; }
+    }
+  }
+  return {exact:exact,present:present};
+}
+
+function render(){
+  var hist=$('#history');
+  hist.innerHTML='';
+  history.forEach(function(h,idx){
+    var row=document.createElement('div');
+    row.className='mm-row';
+    var label=document.createElement('span');
+    label.className='mm-label';label.textContent='#'+(idx+1);
+    label.setAttribute('aria-label','Essai '+(idx+1));
+    row.appendChild(label);
+    h.guess.forEach(function(c){
+      var p=document.createElement('span');
+      p.className='mm-pawn filled';
+      p.style.background=COLORS[c].hex;
+      row.appendChild(p);
+    });
+    var sc=document.createElement('span');
+    sc.className='mm-score';
+    sc.textContent='⚫'.repeat(h.exact)+'⚪'.repeat(h.present);
+    row.appendChild(sc);
+    hist.appendChild(row);
+  });
+  var rowEl=$('#currentRow');
+  rowEl.innerHTML='';
+  for(var i=0;i<4;i++){
+    (function(i){
+      var b=document.createElement('button');
+      b.className='mm-pawn'+(current[i]!==null?' filled':'')+(selectedSlot===i?' selected':'');
+      if(current[i]!==null) b.style.background=COLORS[current[i]].hex;
+      b.setAttribute('aria-label','Position '+(i+1));
+      b.addEventListener('click',function(){ selectedSlot=i; render(); });
+      rowEl.appendChild(b);
+    })(i);
+  }
+  var pal=$('#palette');
+  pal.innerHTML='';
+  for(var c=0;c<LEVELS[level].colors;c++){
+    (function(c){
+      var b=document.createElement('button');
+      b.className='mm-pawn color-btn';
+      b.style.background=COLORS[c].hex;
+      b.title=COLORS[c].name;
+      b.setAttribute('aria-label','Couleur '+COLORS[c].name);
+      b.addEventListener('click',function(){ placeColor(c); });
+      pal.appendChild(b);
+    })(c);
+  }
+}
+
+function placeColor(c){
+  if(over) return;
+  current[selectedSlot]=c;
+  beep(480+c*60,0.06,'triangle',0.04);
+  var next=current.indexOf(null);
+  selectedSlot=next===-1?selectedSlot:next;
+  render();
+}
+
+function updateStatus(){
+  $('#attempts').textContent='Essai : '+Math.min(history.length+1,LEVELS[level].maxAttempts)+'/'+LEVELS[level].maxAttempts;
+}
+
+function message(t){ $('#message').textContent=t; }
+
+function validate(){
+  if(over) return;
+  if(current.indexOf(null)!==-1){
+    message('Place les 4 couleurs avant de valider !');
+    beep(160,0.1);
+    return;
+  }
+  var sc=scoreGuess(current);
+  history.push({guess:current.slice(),exact:sc.exact,present:sc.present});
+  beep(560,0.08,'triangle');
+  current=[null,null,null,null];selectedSlot=0;
+  render();updateStatus();
+  if(sc.exact===4){ win(); return; }
+  if(history.length>=LEVELS[level].maxAttempts){ lose(); return; }
+  message('⚫'.repeat(sc.exact)+'⚪'.repeat(sc.present)+' — continue !');
+}
+
+function showSecret(){
+  var zone=$('#secretZone');
+  zone.innerHTML='<p style="text-align:center;font-weight:700;margin-top:10px">Le code secret était :</p>';
+  var row=document.createElement('div');
+  row.className='mm-secret';
+  secret.forEach(function(c){
+    var p=document.createElement('span');
+    p.className='mm-pawn filled';p.style.background=COLORS[c].hex;
+    row.appendChild(p);
+  });
+  zone.appendChild(row);
+}
+
+function win(){
+  over=true;fanfare();confetti();showSecret();
+  message('Code cassé en '+history.length+' essai(s) !');
+  showWin({emoji:'🔓',title:'Code cassé !',text:'Tu as trouvé le secret en '+history.length+' essai(s).',onReplay:newGame});
+}
+
+function lose(){
+  over=true;beep(110,0.6,'sawtooth',0.05);showSecret();
+  message('Plus d\'essais ! Le code était...' );
+  showWin({emoji:'🔒',title:'Perdu...',text:'Le code secret était les 4 couleurs affichées. Revanche ?',onReplay:newGame});
+}
+
+$('#validateBtn').addEventListener('click',validate);
+$('#clearBtn').addEventListener('click',function(){
+  if(over) return;
+  current=[null,null,null,null];selectedSlot=0;render();beep(300,0.06);
+});
+
+$$('#levels .pill').forEach(function(p){
+  p.addEventListener('click',function(){
+    level=parseInt(p.dataset.level,10);
+    $$('#levels .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    newGame();
+  });
+});
+
+gridKeyboard($('#currentRow'),4);
+newGame();
+</script>
+</body>
+</html>

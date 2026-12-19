@@ -2,6 +2,12 @@
 
 /* ===== Hub Jeux — utilitaires partagés ===== */
 
+/* ---------- Thème sauvegardé (appliqué sur toutes les pages) ---------- */
+try{
+  var _savedTheme=localStorage.getItem('hub-theme');
+  if(_savedTheme) document.documentElement.setAttribute('data-theme',_savedTheme);
+}catch(e){}
+
 /* ---------- Utilitaires DOM ---------- */
 function $(sel, root){ return (root || document).querySelector(sel); }
 function $$(sel, root){ return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
