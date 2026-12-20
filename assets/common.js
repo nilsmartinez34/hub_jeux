@@ -82,13 +82,15 @@ function confetti(count){
 }
 
 /* ---------- Fenêtre de fin de partie ---------- */
+var _winReturnFocus=null;
 function showWin(opts){
   hideWin();
+  _winReturnFocus=document.activeElement;
   var back=document.createElement('div');
   back.className='modal-backdrop';
   back.innerHTML=
-    '<div class="modal" role="dialog" aria-modal="true">'+
-      '<div class="modal-emoji"></div><h2></h2><p></p><div class="row"></div>'+
+    '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="winTitle">'+
+      '<div class="modal-emoji"></div><h2 id="winTitle"></h2><p></p><div class="row"></div>'+
     '</div>';
   back.querySelector('.modal-emoji').textContent=opts.emoji||'🏆';
   back.querySelector('h2').textContent=opts.title||'Bravo !';
@@ -99,17 +101,26 @@ function showWin(opts){
     b.className='btn btn-primary btn-big';b.textContent='Rejouer';
     b.addEventListener('click',function(){ hideWin(); opts.onReplay(); });
     row.appendChild(b);
-    setTimeout(function(){ b.focus(); },60);
   }
   var home=document.createElement('a');
   home.className='btn btn-ghost btn-big';home.textContent='Accueil';
-  home.href=opts.home||'../index.html';
-  row.appendChild(home);
+  home.href=opts.home||'../index.html';row.appendChild(home);
+  back.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){hideWin();e.preventDefault();return;}
+    if(e.key!=='Tab')return;
+    var items=$$('button:not([disabled]),a[href]',back);
+    if(!items.length){e.preventDefault();return;}
+    var first=items[0],last=items[items.length-1];
+    if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault();}
+    else if(!e.shiftKey&&document.activeElement===last){first.focus();e.preventDefault();}
+  });
   document.body.appendChild(back);
+  setTimeout(function(){var first=back.querySelector('button,a[href]');if(first)first.focus();},60);
 }
 function hideWin(){
-  var back=$('.modal-backdrop');
-  if(back) back.remove();
+  var back=$('.modal-backdrop');if(back)back.remove();
+  if(_winReturnFocus&&document.contains(_winReturnFocus))_winReturnFocus.focus();
+  _winReturnFocus=null;
 }
 
 /* ---------- Navigation clavier dans une grille de boutons ---------- */

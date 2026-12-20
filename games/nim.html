@@ -51,10 +51,11 @@ var LEVELS=[
   {heaps:[3,5,7],aiLevel:1},
   {heaps:[5,7,9],aiLevel:2}
 ];
-var level=0,vsAI=true,heaps=[],current=0,over=false;
+var level=0,vsAI=true,heaps=[],current=0,over=false,gameId=0;
 var scores={human:0,ai:0};
 
 function newGame(){
+  gameId++;hideWin();
   heaps=LEVELS[level].heaps.slice();
   current=0;over=false;
   render();updateStatus();
@@ -116,17 +117,18 @@ function play(heap,take){
     return;
   }
   current=1-current;
-  updateStatus();
+  render();updateStatus();
   if(vsAI&&current===1){
     message('🤖 L\'IA réfléchit...');
-    setTimeout(aiMove,700);
+    var id=gameId;
+    setTimeout(function(){if(id===gameId)aiMove();},700);
   }else{
     message(vsAI?'À toi de jouer !':'À 🟡 de jouer !');
   }
 }
 
 function aiMove(){
-  if(over) return;
+  if(over||!vsAI||current!==1) return;
   var aiLevel=LEVELS[level].aiLevel;
   var move=null;
   if(aiLevel>=1&&Math.random()<(aiLevel===2?1:0.5)) move=xorMove();
@@ -162,10 +164,8 @@ function xorMove(){
 
 function endGame(winner){
   over=true;
-  if(vsAI){
-    if(winner===0){ scores.human++;fanfare();confetti(); }
-    else{ scores.ai++;beep(110,0.6,'sawtooth',0.05); }
-  }
+  if(winner===0){scores.human++;fanfare();confetti();}
+  else{scores.ai++;if(vsAI)beep(110,0.6,'sawtooth',0.05);}
   updateStatus();
   var name=winner===0?(vsAI?'Toi 🧒':'🧒'): (vsAI?'L\'IA 🤖':'🟡');
   message(name+' a pris le dernier jeton et gagne !');
@@ -175,7 +175,7 @@ function endGame(winner){
 }
 
 function updateStatus(){
-  $('#turn').textContent='Tour de : '+(current===0?(vsAI?'🧒 Toi':'🧒 Joueur 1'):'🤖 IA');
+  $('#turn').textContent='Tour de : '+(current===0?(vsAI?'🧒 Toi':'🧒 Joueur 1'):(vsAI?'🤖 IA':'🟡 Joueur 2'));
   $('#scores').textContent=vsAI?('Toi '+scores.human+' · IA '+scores.ai):'🧒 '+scores.human+' · 🟡 '+scores.ai;
 }
 

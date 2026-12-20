@@ -27,15 +27,15 @@
 </main>
 <script src="../assets/common.js"></script>
 <script>
-var score=0,locked=false;
+var score=0,locked=false,currentCount=0,roundTimer=null;
 
 function message(t){ $('#message').textContent=t; }
 
 function newRound(){
-  locked=false;
-  var count=1+Math.floor(Math.random()*5);
+  clearTimeout(roundTimer);locked=false;
+  var count=1+Math.floor(Math.random()*5);currentCount=count;
   var display=$('#countDisplay');display.innerHTML='';
-  display.setAttribute('aria-label',count+' ronds à compter');
+  display.setAttribute('aria-label','Ronds à compter');
   for(var i=0;i<count;i++){
     var dot=document.createElement('span');
     dot.className='count-dot';
@@ -57,14 +57,14 @@ function newRound(){
 
 function chooseNumber(n,button){
   if(locked) return;
-  var count=parseInt($('#countDisplay').getAttribute('aria-label'),10);
+  var count=currentCount;
   if(n===count){
     locked=true;score++;
     $('#score').textContent='Réussites : '+score;
     button.classList.add('correct');
     message('Bravo ! Il y a bien '+n+' rond'+(n>1?'s':'')+'.');
     beep(760,0.1,'triangle',0.05);
-    setTimeout(newRound,700);
+    roundTimer=setTimeout(newRound,700);
   }else{
     button.classList.add('wrong');
     message('Compte encore une fois et réessaie.');

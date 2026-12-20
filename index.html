@@ -11,7 +11,10 @@
 <header class="hub-hero">
   <div class="hub-logo">🎮</div>
   <h1>Hub Jeux</h1>
-  <p>16 jeux · un atelier de dessin · tactile &amp; clavier · dès 3 ans</p>
+  <p>20 jeux · un atelier de dessin · tactile &amp; clavier · dès 3 ans</p>
+  <div class="hero-actions">
+    <button class="btn btn-ghost fullscreen-btn" id="fullscreenBtn" type="button" aria-pressed="false">Plein écran</button>
+  </div>
 </header>
 <div class="theme-picker" id="themePicker">
   <span class="theme-label">Thème :</span>
@@ -141,6 +144,30 @@
         <span class="game-desc">Guide ton explorateur jusqu'au drapeau d'arrivée.</span>
         <span class="game-play">Jouer →</span>
       </a>
+      <a class="game-card" style="--c1:#38bdf8;--c2:#2563eb" href="games/tir-arc.html">
+        <span class="game-emoji">Arc</span>
+        <span class="game-name">Tir à l'arc</span>
+        <span class="game-desc">Vise une cible qui bouge avec le vent.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#a3e635;--c2:#16a34a" href="games/mini-golf.html">
+        <span class="game-emoji">Golf</span>
+        <span class="game-name">Mini golf 2D</span>
+        <span class="game-desc">Frappe la bille et glisse-la dans le trou.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#f472b6;--c2:#9333ea" href="games/casse-briques.html">
+        <span class="game-emoji">Briques</span>
+        <span class="game-name">Casse-briques couleur</span>
+        <span class="game-desc">Change de couleur pour casser les briques.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#fbbf24;--c2:#ea580c" href="games/bowling.html">
+        <span class="game-emoji">3D</span>
+        <span class="game-name">Bowling 3D</span>
+        <span class="game-desc">Lance la boule et fais tomber les quilles.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
     </div>
   </section>
   <section class="category-section" data-category="creation" aria-labelledby="cat-creation" hidden>
@@ -161,6 +188,44 @@
 <footer class="hub-footer">Choisis une catégorie, puis une carte pour commencer !</footer>
 <script src="assets/common.js"></script>
 <script>
+/* ---------- Plein écran ---------- */
+var fullscreenBtn=$('#fullscreenBtn');
+function fullscreenActive(){
+  return !!(document.fullscreenElement||document.webkitFullscreenElement||document.documentElement.classList.contains('fullscreen-fallback'));
+}
+function updateFullscreenButton(){
+  var active=fullscreenActive();
+  fullscreenBtn.textContent=active?'Quitter le plein écran':'Plein écran';
+  fullscreenBtn.setAttribute('aria-pressed',active?'true':'false');
+}
+function fallbackFullscreen(){
+  document.documentElement.classList.add('fullscreen-fallback');
+  updateFullscreenButton();
+}
+function toggleFullscreen(){
+  var root=document.documentElement;
+  if(fullscreenActive()){
+    root.classList.remove('fullscreen-fallback');
+    var exit=document.exitFullscreen||document.webkitExitFullscreen;
+    if(exit){
+      try{var exiting=exit.call(document);if(exiting&&exiting.catch)exiting.catch(function(){});}catch(e){}
+    }
+    updateFullscreenButton();
+    return;
+  }
+  var request=root.requestFullscreen||root.webkitRequestFullscreen;
+  if(request){
+    try{
+      var resulting=request.call(root);
+      if(resulting&&resulting.catch)resulting.catch(fallbackFullscreen);
+    }catch(e){fallbackFullscreen();}
+  }else fallbackFullscreen();
+}
+fullscreenBtn.addEventListener('click',toggleFullscreen);
+document.addEventListener('fullscreenchange',updateFullscreenButton);
+document.addEventListener('webkitfullscreenchange',updateFullscreenButton);
+updateFullscreenButton();
+
 /* ---------- Sélecteur de thèmes ---------- */
 var THEMES=[
   {id:'arc',label:'Arc-en-ciel',colors:['#c7d2fe','#f5d0fe','#fde68a']},

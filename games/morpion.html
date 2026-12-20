@@ -69,7 +69,7 @@ function render(){
       b.className='cell';
       if(board[i]==='X'){ b.classList.add('x'); b.textContent=SYMBOL.X; }
       if(board[i]==='O'){ b.classList.add('o'); b.textContent=SYMBOL.O; }
-      if(board[i]) b.disabled=true;
+      if(board[i]||(vsAI&&current==='O'&&!over)) b.disabled=true;
       b.setAttribute('aria-label','Case '+(i+1));
       b.addEventListener('click',function(){ play(i); });
       boardEl.appendChild(b);
@@ -78,12 +78,13 @@ function render(){
 }
 
 function play(i){
-  if(over||board[i]) return;
+  if(over||board[i]||(vsAI&&current==='O')) return;
   board[i]=current;
   beep(current==='X'?520:660,0.08,'triangle',0.05);
   render();
   if(checkEnd()) return;
   current=current==='X'?'O':'X';
+  render();
   if(vsAI&&current==='O'){
     message('🤖 L\'IA réfléchit...');
     setTimeout(aiMove,450);
@@ -138,7 +139,7 @@ function emptyCells(){
 }
 
 function aiMove(){
-  if(over) return;
+  if(over||!vsAI||current!=='O') return;
   var move=chooseAiMove();
   if(move>=0) play(move);
 }

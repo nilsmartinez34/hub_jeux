@@ -6,46 +6,63 @@
 <title>Mastermind — Hub Jeux</title>
 <link rel="stylesheet" href="../assets/style.css">
 <style>
+  .mastermind-page{overflow-y:auto}
+  .mastermind-page .wrap{flex:0 0 auto;overflow:visible}
+  .mastermind-page .panel{max-width:800px;max-height:none;overflow:visible}
   .mm-row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:8px}
   .mm-pawn{width:44px;height:44px;border-radius:50%;border:3px solid #e5e7eb;background:#fff;padding:0;flex-shrink:0}
   .mm-pawn.filled{border-color:#fff;box-shadow:var(--shadow-sm)}
   .mm-pawn.selected{outline:4px solid #f59e0b;outline-offset:2px}
   .mm-pawn.color-btn{width:48px;height:48px;border:none}
   .mm-pawn.color-btn:hover{transform:scale(1.12)}
-  .mm-score{display:flex;gap:6px;font-size:1.1rem;min-width:80px;justify-content:center}
-  .mm-label{font-weight:700;color:var(--ink-soft);min-width:70px;text-align:right}
-  .mm-history{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;max-height:280px;overflow:hidden;padding:4px}
+  .mm-score{display:flex;gap:6px;font-size:.85rem;min-width:110px;justify-content:center;color:var(--ink-soft);font-weight:700}
+  .mm-label{font-weight:700;color:var(--ink-soft);min-width:55px;text-align:right}
+  .mm-history{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:14px;max-height:240px;overflow-y:auto;padding:4px}
   .mm-secret{display:flex;gap:8px;justify-content:center;margin-top:8px}
+  .mm-result{padding:10px;border-radius:14px;background:#f3f4f6;text-align:center;font-weight:700}
+  .mm-result .btn{margin-top:8px}
+  .mm-help{font-size:.8rem;color:var(--ink-soft);text-align:center}
+  @media(max-width:700px){
+    .mm-history{grid-template-columns:1fr;max-height:180px}
+    .mm-row{gap:4px}
+    .mm-pawn{width:32px;height:32px}
+    .mm-pawn.color-btn{width:38px;height:38px}
+    .mm-label{min-width:32px;font-size:.7rem}
+    .mm-score{min-width:90px;font-size:.7rem}
+  }
 </style>
 </head>
 <body class="game-page mastermind-page">
 <header class="topbar">
   <a class="btn btn-ghost" href="../index.html">← Accueil</a>
-  <h1>🔐 Mastermind</h1>
+  <h1>Mastermind</h1>
   <span class="spacer"></span>
 </header>
 <main class="wrap">
-  <div class="pills" id="levels">
-    <button class="pill active" data-level="0">Facile · 12 essais</button>
-    <button class="pill" data-level="1">Moyen · 10 essais</button>
-    <button class="pill" data-level="2">Difficile · 8 essais</button>
+  <div class="pills" id="levels" aria-label="Difficulté">
+    <button class="pill active" data-level="0" type="button">Facile · 12 essais</button>
+    <button class="pill" data-level="1" type="button">Moyen · 10 essais</button>
+    <button class="pill" data-level="2" type="button">Difficile · 8 essais</button>
   </div>
   <div class="statusbar">
-    <span class="chip" id="attempts">Essai : 1</span>
-    <span class="chip" id="legend">⚫ bien placé · ⚪ mauvaise place</span>
+    <span class="chip" id="attempts">Essai : 1/12</span>
+    <span class="chip" id="legend">Bien placé et mal placé sont comptés séparément</span>
   </div>
   <section class="panel">
-    <div class="mm-history" id="history"></div>
-    <div class="mm-row" id="currentRow"></div>
-    <div class="mm-row" id="palette"></div>
+    <div class="mm-history" id="history" aria-label="Historique des essais"></div>
+    <div class="mm-row" id="currentRow" aria-label="Proposition en cours"></div>
+    <div class="mm-row" id="palette" aria-label="Couleurs disponibles"></div>
+    <p class="mm-help">Choisis une couleur, puis une case. Les touches 1 à 6 selectionnent aussi les couleurs.</p>
     <div class="mm-row">
-      <button class="btn btn-ghost" id="clearBtn">Effacer la ligne</button>
-      <button class="btn btn-primary btn-big" id="validateBtn">Valider ✔</button>
+      <button class="btn btn-ghost" id="clearBtn" type="button">Effacer la ligne</button>
+      <button class="btn btn-primary btn-big" id="validateBtn" type="button">Valider</button>
+      <button class="btn btn-ghost" id="newBtn" type="button">Nouvelle partie</button>
     </div>
     <div id="secretZone"></div>
+    <div id="resultZone" aria-live="polite"></div>
   </section>
-  <p class="message" id="message"></p>
-  <p class="hint">Devine le code de 4 couleurs. ⚫ = bonne couleur au bout de la bonne place, ⚪ = bonne couleur mais mal placée. Touche une couleur puis une case pour la placer.</p>
+  <p class="message" id="message" aria-live="polite"></p>
+  <p class="hint">Devine le code de 4 couleurs. Un pion noir compte pour une bonne couleur à la bonne place ; un pion blanc pour une bonne couleur mal placée. Les doublons sont pris en compte une seule fois.</p>
 </main>
 <script src="../assets/common.js"></script>
 <script>
@@ -66,155 +83,124 @@ var level=0,secret=[],current=[null,null,null,null],selectedSlot=0;
 var history=[],over=false;
 
 function newGame(){
+  hideWin();
   var cfg=LEVELS[level];
   secret=[];
   for(var i=0;i<4;i++){
     var c;
-    do{ c=Math.floor(Math.random()*cfg.colors); }while(!cfg.duplicates&&secret.indexOf(c)!==-1);
+    do{c=Math.floor(Math.random()*cfg.colors);}while(!cfg.duplicates&&secret.indexOf(c)!==-1);
     secret.push(c);
   }
-  current=[null,null,null,null];
-  selectedSlot=0;history=[];over=false;
-  $('#secretZone').innerHTML='';
+  current=[null,null,null,null];selectedSlot=0;history=[];over=false;
+  $('#secretZone').innerHTML='';$('#resultZone').innerHTML='';
   render();updateStatus();
   message('Cass le code secret en '+cfg.maxAttempts+' essais maximum !');
 }
 
+/* Comptage par couleur : exacts d'abord, puis doublons restants. */
 function scoreGuess(guess){
-  var exact=0,present=0,i,j;
-  var used=[false,false,false,false];
+  var exact=0,i,color;
+  var secretLeft=[],guessLeft=[];
+  for(color=0;color<COLORS.length;color++){secretLeft[color]=0;guessLeft[color]=0;}
   for(i=0;i<4;i++){
-    if(guess[i]===secret[i]){ exact++;used[i]=true; }
+    if(guess[i]===secret[i]) exact++;
+    else{secretLeft[secret[i]]++;guessLeft[guess[i]]++;}
   }
-  for(i=0;i<4;i++){
-    if(guess[i]===secret[i]) continue;
-    for(j=0;j<4;j++){
-      if(!used[j]&&secret[j]===guess[i]){ present++;used[j]=true;break; }
-    }
-  }
+  var present=0;
+  for(color=0;color<COLORS.length;color++) present+=Math.min(secretLeft[color],guessLeft[color]);
   return {exact:exact,present:present};
 }
 
 function render(){
-  var hist=$('#history');
-  hist.innerHTML='';
+  var hist=$('#history');hist.innerHTML='';
   history.forEach(function(h,idx){
-    var row=document.createElement('div');
-    row.className='mm-row';
-    var label=document.createElement('span');
-    label.className='mm-label';label.textContent='#'+(idx+1);
-    label.setAttribute('aria-label','Essai '+(idx+1));
-    row.appendChild(label);
+    var row=document.createElement('div');row.className='mm-row';
+    var label=document.createElement('span');label.className='mm-label';label.textContent='#'+(idx+1);row.appendChild(label);
     h.guess.forEach(function(c){
-      var p=document.createElement('span');
-      p.className='mm-pawn filled';
-      p.style.background=COLORS[c].hex;
-      row.appendChild(p);
+      var p=document.createElement('span');p.className='mm-pawn filled';p.style.background=COLORS[c].hex;
+      p.setAttribute('aria-label',COLORS[c].name);row.appendChild(p);
     });
-    var sc=document.createElement('span');
-    sc.className='mm-score';
-    sc.textContent='⚫'.repeat(h.exact)+'⚪'.repeat(h.present);
-    row.appendChild(sc);
-    hist.appendChild(row);
+    var sc=document.createElement('span');sc.className='mm-score';
+    sc.textContent=h.exact+' bien placé(s) · '+h.present+' mal placé(s)';
+    sc.title=h.exact+' bien placé(s), '+h.present+' mal placé(s)';row.appendChild(sc);hist.appendChild(row);
   });
-  var rowEl=$('#currentRow');
-  rowEl.innerHTML='';
+  var rowEl=$('#currentRow');rowEl.innerHTML='';
   for(var i=0;i<4;i++){
     (function(i){
-      var b=document.createElement('button');
+      var b=document.createElement('button');b.type='button';
       b.className='mm-pawn'+(current[i]!==null?' filled':'')+(selectedSlot===i?' selected':'');
-      if(current[i]!==null) b.style.background=COLORS[current[i]].hex;
-      b.setAttribute('aria-label','Position '+(i+1));
-      b.addEventListener('click',function(){ selectedSlot=i; render(); });
-      rowEl.appendChild(b);
+      if(current[i]!==null){b.style.background=COLORS[current[i]].hex;b.setAttribute('aria-label','Position '+(i+1)+' : '+COLORS[current[i]].name);}
+      else b.setAttribute('aria-label','Position '+(i+1)+' vide');
+      b.addEventListener('click',function(){if(over)return;selectedSlot=i;render();});rowEl.appendChild(b);
     })(i);
   }
-  var pal=$('#palette');
-  pal.innerHTML='';
+  var pal=$('#palette');pal.innerHTML='';
   for(var c=0;c<LEVELS[level].colors;c++){
     (function(c){
-      var b=document.createElement('button');
-      b.className='mm-pawn color-btn';
-      b.style.background=COLORS[c].hex;
-      b.title=COLORS[c].name;
-      b.setAttribute('aria-label','Couleur '+COLORS[c].name);
-      b.addEventListener('click',function(){ placeColor(c); });
-      pal.appendChild(b);
+      var b=document.createElement('button');b.type='button';b.className='mm-pawn color-btn';b.style.background=COLORS[c].hex;
+      b.title=COLORS[c].name+(c<6?' ('+(c+1)+')':'');b.setAttribute('aria-label','Couleur '+COLORS[c].name);
+      b.addEventListener('click',function(){placeColor(c);});pal.appendChild(b);
     })(c);
   }
 }
 
 function placeColor(c){
-  if(over) return;
-  current[selectedSlot]=c;
-  beep(480+c*60,0.06,'triangle',0.04);
-  var next=current.indexOf(null);
-  selectedSlot=next===-1?selectedSlot:next;
-  render();
+  if(over)return;
+  if(selectedSlot<0||selectedSlot>3)selectedSlot=0;
+  current[selectedSlot]=c;beep(480+c*60,0.06,'triangle',0.04);
+  var next=current.indexOf(null);selectedSlot=next===-1?selectedSlot:next;render();
 }
-
 function updateStatus(){
-  $('#attempts').textContent='Essai : '+Math.min(history.length+1,LEVELS[level].maxAttempts)+'/'+LEVELS[level].maxAttempts;
+  var cfg=LEVELS[level];
+  $('#attempts').textContent=over?'Essais : '+history.length+'/'+cfg.maxAttempts:'Essai : '+Math.min(history.length+1,cfg.maxAttempts)+'/'+cfg.maxAttempts;
 }
-
-function message(t){ $('#message').textContent=t; }
+function message(t){$('#message').textContent=t;}
+function scoreText(sc){return sc.exact+' bien placé(s), '+sc.present+' mal placé(s)';}
 
 function validate(){
-  if(over) return;
-  if(current.indexOf(null)!==-1){
-    message('Place les 4 couleurs avant de valider !');
-    beep(160,0.1);
-    return;
-  }
-  var sc=scoreGuess(current);
-  history.push({guess:current.slice(),exact:sc.exact,present:sc.present});
-  beep(560,0.08,'triangle');
+  if(over)return;
+  if(current.indexOf(null)!==-1){message('Place les 4 couleurs avant de valider !');beep(160,0.1);return;}
+  var guess=current.slice(),sc=scoreGuess(guess);
+  history.push({guess:guess,exact:sc.exact,present:sc.present});
   current=[null,null,null,null];selectedSlot=0;
-  render();updateStatus();
-  if(sc.exact===4){ win(); return; }
-  if(history.length>=LEVELS[level].maxAttempts){ lose(); return; }
-  message('⚫'.repeat(sc.exact)+'⚪'.repeat(sc.present)+' — continue !');
+  if(sc.exact===4){over=true;render();updateStatus();win();return;}
+  if(history.length>=LEVELS[level].maxAttempts){over=true;render();updateStatus();lose();return;}
+  render();updateStatus();message(scoreText(sc)+' — continue !');beep(560,0.08,'triangle');
 }
 
 function showSecret(){
-  var zone=$('#secretZone');
-  zone.innerHTML='<p style="text-align:center;font-weight:700;margin-top:10px">Le code secret était :</p>';
-  var row=document.createElement('div');
-  row.className='mm-secret';
-  secret.forEach(function(c){
-    var p=document.createElement('span');
-    p.className='mm-pawn filled';p.style.background=COLORS[c].hex;
-    row.appendChild(p);
-  });
+  var zone=$('#secretZone');zone.innerHTML='';
+  var p=document.createElement('p');p.className='mm-help';p.textContent='Le code secret était :';zone.appendChild(p);
+  var row=document.createElement('div');row.className='mm-secret';
+  secret.forEach(function(c){var pawn=document.createElement('span');pawn.className='mm-pawn filled';pawn.style.background=COLORS[c].hex;pawn.setAttribute('aria-label',COLORS[c].name);row.appendChild(pawn);});
   zone.appendChild(row);
 }
-
-function win(){
-  over=true;fanfare();confetti();showSecret();
-  message('Code cassé en '+history.length+' essai(s) !');
-  showWin({emoji:'🔓',title:'Code cassé !',text:'Tu as trouvé le secret en '+history.length+' essai(s).',onReplay:newGame});
+function showResult(won){
+  var zone=$('#resultZone');zone.innerHTML='';
+  var result=document.createElement('div');result.className='mm-result';
+  result.textContent=won?'Code cassé en '+history.length+' essai(s) !':'Plus d\'essais. Observe le code secret et réessaie.';
+  var replay=document.createElement('button');replay.type='button';replay.className='btn btn-primary';replay.textContent='Rejouer';
+  replay.addEventListener('click',newGame);result.appendChild(replay);zone.appendChild(result);
 }
-
-function lose(){
-  over=true;beep(110,0.6,'sawtooth',0.05);showSecret();
-  message('Plus d\'essais ! Le code était...' );
-  showWin({emoji:'🔒',title:'Perdu...',text:'Le code secret était les 4 couleurs affichées. Revanche ?',onReplay:newGame});
-}
+function win(){fanfare();confetti();showSecret();message('Code cassé en '+history.length+' essai(s) !');showResult(true);}
+function lose(){beep(110,0.6,'sawtooth',0.05);showSecret();message('Plus d\'essais ! Le code était affiché ci-dessus.');showResult(false);}
 
 $('#validateBtn').addEventListener('click',validate);
-$('#clearBtn').addEventListener('click',function(){
-  if(over) return;
-  current=[null,null,null,null];selectedSlot=0;render();beep(300,0.06);
-});
-
+$('#newBtn').addEventListener('click',newGame);
+$('#clearBtn').addEventListener('click',function(){if(over)return;current=[null,null,null,null];selectedSlot=0;render();beep(300,0.06);});
 $$('#levels .pill').forEach(function(p){
   p.addEventListener('click',function(){
     level=parseInt(p.dataset.level,10);
-    $$('#levels .pill').forEach(function(x){ x.classList.toggle('active',x===p); });
+    $$('#levels .pill').forEach(function(x){x.classList.toggle('active',x===p);x.setAttribute('aria-pressed',x===p?'true':'false');});
     newGame();
   });
 });
-
+document.addEventListener('keydown',function(e){
+  if(e.target&&e.target.tagName==='INPUT')return;
+  if(/^[1-6]$/.test(e.key)){var c=parseInt(e.key,10)-1;if(c<LEVELS[level].colors){placeColor(c);e.preventDefault();}}
+  else if(e.key==='Enter'){validate();e.preventDefault();}
+  else if(e.key==='Backspace'){$('#clearBtn').click();e.preventDefault();}
+});
 gridKeyboard($('#currentRow'),4);
 newGame();
 </script>

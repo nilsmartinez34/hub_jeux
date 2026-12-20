@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bowling 3D — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .bowling-page .arcade-panel{max-width:900px}
+  .bowling-page #game{display:block;width:100%;height:auto;max-height:58dvh;background:#172554;border-radius:14px;touch-action:none;cursor:crosshair}
+  .bowling-page .arcade-controls{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+  .bowling-page .power-control{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--ink-soft);font-size:.85rem}
+  .bowling-page input[type="range"]{width:min(210px,50vw);accent-color:var(--accent)}
+</style>
+</head>
+<body class="game-page arcade-page bowling-page">
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>Bowling 3D</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="statusbar">
+    <span class="chip" id="frame">Frame : 1/3</span>
+    <span class="chip" id="roll">Lancer : 1</span>
+    <span class="chip" id="pins">Quilles : 10</span>
+    <span class="chip" id="score">Score : 0</span>
+  </div>
+  <section class="panel arcade-panel">
+    <canvas id="game" width="900" height="540" aria-label="Piste de bowling en pseudo-3D"></canvas>
+    <div class="arcade-controls">
+      <button class="btn btn-primary btn-big" id="launchBtn" type="button">Lancer la boule</button>
+      <button class="btn btn-ghost" id="restartBtn" type="button">Recommencer</button>
+      <label class="power-control" for="power">Puissance
+        <input id="power" type="range" min="45" max="85" value="65" step="5">
+      </label>
+    </div>
+  </section>
+  <p class="message" id="message" aria-live="polite">Vise les quilles au fond de la piste !</p>
+  <p class="hint">Déplace la souris ou ton doigt pour viser. Flèches du clavier pour la direction et la puissance, Espace pour lancer. Trois frames ; strike et spare donnent un bonus.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+(function(){
+  'use strict';
+  var canvas=$('#game'),ctx=canvas.getContext('2d');
+  var W=900,H=540;
+  var frame=1,roll=1,score=0,framePins=0,rollPins=0,over=false;
+  var ball={x:0,z:0.06,vx:0,vz:0,r:16,active:false};
+  var pins=[],aimX=0,power=65,lastTime=0;
+
+  function message(text){$('#message').textContent=text;}
+  function project(x,z){
+    var y=505-z*405;
+    var width=650-z*390;
+    return {x:450+x*width/2,y:y,scale:1-z*0.64};
+  }
+  function updateStatus(){
+    $('#frame').textContent='Frame : '+frame+'/3';
+    $('#roll').textContent='Lancer : '+roll;
+    $('#pins').textContent='Quilles : '+pins.filter(function(p){return !p.down;}).length;
+    $('#score').textContent='Score : '+score;
+  }
+  function messageForRoll(){
+    var standing=pins.filter(function(p){return !p.down;}).length;
+    message(rollPins+' quille(s) cette fois. Il en reste '+standing+'.');
+  }
+  function makePins(){
+    pins=[];var rows=[1,2,3,4],number=1;
+    for(var r=0;r<rows.length;r++)for(var c=0;c<rows[r];c++){
+      var x=(c-(rows[r]-1)/2)*0.13,z=0.76+r*0.055;
+      pins.push({x:x,z:z,r:12,down:false,number:number++});
+    }
+  }
+  function resetBall(){ball.x=0;ball.z=0.06;ball.vx=0;ball.vz=0;ball.active=false;aimX=0;}
+  function newGame(){
+    hideWin();frame=1;roll=1;score=0;framePins=0;rollPins=0;over=false;power=65;
+    $('#power').value=power;makePins();resetBall();updateStatus();
+    message('Vise les quilles au fond de la piste !');
+  }
+  function launch(){
+    if(over||ball.active)return;
+    ball.active=true;rollPins=0;ball.vz=power/100;ball.vx=(aimX-ball.x)*power*0.012;
+    beep(180,0.08,'triangle',0.05);message('Boule lancée !');
+  }
+  function knockPin(pin){
+    if(pin.down)return;
+    pin.down=true;rollPins++;beep(620+rollPins*35,0.07,'triangle',0.035);updateStatus();
+    pins.forEach(function(other){
+      if(!other.down&&Math.abs(other.x-pin.x)<0.22&&Math.abs(other.z-pin.z)<0.16&&Math.random()<0.72)knockPin(other);
+    });
+  }
+  function endRoll(){
+    if(!ball.active)return;
+    ball.active=false;ball.vx=0;ball.vz=0;score+=rollPins;
+    if(roll===1&&framePins===10){score+=10;message('Strike ! Bonus de 10 points.');fanfare();}
+    else if(roll===2&&framePins===10){score+=5;message('Spare ! Bonus de 5 points.');fanfare();}
+    else messageForRoll();
+    updateStatus();
+    if(roll===1&&framePins<10){roll=2;resetBall();message('Deuxième lancer : vise les quilles restantes !');}
+    else if(frame>=3){over=true;setTimeout(function(){showWin({emoji:'Bowling',title:'Partie terminée',text:'Score final : '+score+' points.',onReplay:newGame});},500);}
+    else{frame++;roll=1;framePins=0;makePins();resetBall();message('Frame '+frame+' : à toi de jouer !');}
+    updateStatus();
+  }
+  function update(dt){
+    if(over||!ball.active)return;
+    ball.z+=ball.vz*dt;ball.x+=ball.vx*dt;
+    ball.vz*=Math.pow(0.992,dt*60);ball.vx*=Math.pow(0.98,dt*60);
+    pins.forEach(function(pin){
+      if(!pin.down&&Math.abs(ball.z-pin.z)<0.045&&Math.abs(ball.x-pin.x)<0.13)knockPin(pin);
+    });
+    if(ball.z>=1.02||Math.abs(ball.x)>1.15||ball.vz<0.08)endRoll();
+  }
+  function lanePolygon(){
+    var nearLeft=project(-1,0),nearRight=project(1,0),farRight=project(1,1),farLeft=project(-1,1);
+    ctx.beginPath();ctx.moveTo(nearLeft.x,nearLeft.y);ctx.lineTo(nearRight.x,nearRight.y);ctx.lineTo(farRight.x,farRight.y);ctx.lineTo(farLeft.x,farLeft.y);ctx.closePath();
+  }
+  function drawLane(){
+    ctx.fillStyle='#0f172a';ctx.fillRect(0,0,W,H);
+    var glow=ctx.createLinearGradient(0,0,0,H);glow.addColorStop(0,'#312e81');glow.addColorStop(1,'#172554');ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#78350f';lanePolygon();ctx.fill();
+    var innerNearL=project(-0.88,0),innerNearR=project(0.88,0),innerFarR=project(0.88,1),innerFarL=project(-0.88,1);
+    var wood=ctx.createLinearGradient(0,100,0,505);wood.addColorStop(0,'#fde68a');wood.addColorStop(1,'#fbbf24');
+    ctx.fillStyle=wood;ctx.beginPath();ctx.moveTo(innerNearL.x,innerNearL.y);ctx.lineTo(innerNearR.x,innerNearR.y);ctx.lineTo(innerFarR.x,innerFarR.y);ctx.lineTo(innerFarL.x,innerFarL.y);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(146,64,14,.25)';ctx.lineWidth=2;
+    for(var z=0.12;z<1;z+=0.12){var l=project(-0.88,z),r=project(0.88,z);ctx.beginPath();ctx.moveTo(l.x,l.y);ctx.lineTo(r.x,r.y);ctx.stroke();}
+    for(var x=-0.66;x<=0.66;x+=0.22){var a=project(x,0.18),b=project(x,0.92);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
+    ctx.fillStyle='#78350f';ctx.font='bold 18px Trebuchet MS';ctx.textAlign='center';ctx.fillText('BOWLING',450,48);
+  }
+  function drawAim(){
+    if(ball.active||over)return;
+    var a=project(ball.x,ball.z),b=project(aimX,0.98);
+    ctx.strokeStyle='rgba(49,46,129,.65)';ctx.lineWidth=3;ctx.setLineDash([9,9]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle='#312e81';ctx.lineWidth=2;ctx.beginPath();ctx.arc(b.x,b.y,12*b.scale,0,Math.PI*2);ctx.stroke();
+  }
+  function drawPin(pin){
+    var p=project(pin.x,pin.z),s=p.scale;
+    ctx.save();ctx.translate(p.x,p.y);ctx.scale(s,s);if(pin.down)ctx.rotate(1.25);
+    ctx.fillStyle='rgba(15,23,42,.25)';ctx.beginPath();ctx.ellipse(0,8,18,6,0,0,Math.PI*2);ctx.fill();
+    var body=ctx.createLinearGradient(-12,0,14,0);body.addColorStop(0,'#d6d3d1');body.addColorStop(.45,'#fff');body.addColorStop(1,'#a8a29e');ctx.fillStyle=body;
+    ctx.beginPath();ctx.moveTo(-7,-34);ctx.quadraticCurveTo(-13,-25,-11,-12);ctx.lineTo(-14,5);ctx.quadraticCurveTo(0,13,14,5);ctx.lineTo(11,-12);ctx.quadraticCurveTo(13,-25,7,-34);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#78350f';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle='#ef4444';ctx.fillRect(-10,-23,20,4);ctx.fillRect(-11,-16,22,4);
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(0,-34,7,3,0,0,Math.PI*2);ctx.fill();ctx.restore();
+  }
+  function drawBall(){
+    var p=project(ball.x,ball.z),r=ball.r*p.scale;
+    ctx.fillStyle='rgba(15,23,42,.3)';ctx.beginPath();ctx.ellipse(p.x,p.y+5,r*1.1,r*.35,0,0,Math.PI*2);ctx.fill();
+    var gradient=ctx.createRadialGradient(p.x-r*.35,p.y-r*.4,2,p.x,p.y,r);gradient.addColorStop(0,'#60a5fa');gradient.addColorStop(.45,'#1d4ed8');gradient.addColorStop(1,'#172554');ctx.fillStyle=gradient;
+    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(p.x-4*p.scale,p.y-5*p.scale,2.2*p.scale,0,Math.PI*2);ctx.arc(p.x+4*p.scale,p.y-5*p.scale,2.2*p.scale,0,Math.PI*2);ctx.fill();
+  }
+  function draw(){
+    drawLane();drawAim();
+    pins.slice().sort(function(a,b){return b.z-a.z;}).forEach(drawPin);drawBall();
+  }
+  function loop(time){
+    requestAnimationFrame(loop);var dt=lastTime?Math.min((time-lastTime)/1000,0.032):0.016;lastTime=time;update(dt);draw();
+  }
+  function setAim(e){
+    if(ball.active)return;var rect=canvas.getBoundingClientRect();var x=(e.clientX-rect.left)*(W/rect.width);
+    aimX=Math.max(-0.85,Math.min(0.85,(x-450)/130));
+  }
+  canvas.addEventListener('pointermove',setAim);
+  canvas.addEventListener('pointerdown',function(e){e.preventDefault();setAim(e);launch();});
+  $('#launchBtn').addEventListener('click',launch);$('#restartBtn').addEventListener('click',newGame);
+  $('#power').addEventListener('input',function(){power=parseInt(this.value,10);});
+  document.addEventListener('keydown',function(e){
+    if(e.target&&e.target.tagName==='INPUT')return;
+    if(e.key==='ArrowLeft'){aimX=Math.max(-0.85,aimX-0.06);e.preventDefault();}
+    else if(e.key==='ArrowRight'){aimX=Math.min(0.85,aimX+0.06);e.preventDefault();}
+    else if(e.key==='ArrowUp'){power=Math.min(85,power+5);$('#power').value=power;e.preventDefault();}
+    else if(e.key==='ArrowDown'){power=Math.max(45,power-5);$('#power').value=power;e.preventDefault();}
+    else if(e.key===' '){launch();e.preventDefault();}
+  });
+  newGame();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

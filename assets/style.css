@@ -437,3 +437,46 @@ body{min-height:100dvh}
   .mastermind-page #currentRow .mm-pawn{width:28px;height:28px}
   .mastermind-page #palette .mm-pawn{width:26px;height:26px}
 }
+
+/* ===== Plein écran et navigation du hub ===== */
+.hero-actions{display:flex;justify-content:center;margin-top:8px;position:relative;z-index:2}
+.fullscreen-btn{min-height:38px;padding:6px 16px;font-size:.82rem;background:rgba(255,255,255,.82)}
+html.fullscreen-fallback,html.fullscreen-fallback body{width:100%;height:100%;overflow:auto}
+html.fullscreen-fallback body{position:fixed;inset:0;z-index:1300}
+.hub-page .hub-grid{overflow-y:auto;align-content:start;scrollbar-width:thin;padding-right:4px}
+.hub-page .hub-grid::-webkit-scrollbar{width:7px}
+.hub-page .hub-grid::-webkit-scrollbar-thumb{background:rgba(49,46,129,.35);border-radius:10px}
+
+/* ===== Jeux canvas ===== */
+.arcade-page{height:100dvh;overflow-y:auto}
+.arcade-page .wrap{flex:0 0 auto;min-height:0;overflow:visible;justify-content:flex-start;max-width:1100px}
+.arcade-page .panel{max-width:1000px;overflow:visible}
+.arcade-page .topbar{flex:0 0 auto}
+
+/* ===== Atelier de dessin agrandi ===== */
+.draw-page{height:100dvh;overflow-y:auto}
+.draw-page .wrap{flex:0 0 auto;min-height:0;overflow:visible;align-items:stretch;max-width:1200px}
+.draw-page .panel{display:block;max-width:1100px;height:auto;max-height:none;overflow:visible}
+.draw-page #pad{display:block;width:100%;height:auto;aspect-ratio:3/2;max-height:none;min-height:0;margin:10px auto}
+.draw-page .tool-row,.draw-page .color-row,.draw-page .size-row,.draw-page .action-row{margin:6px 0}
+.draw-page #palette{display:flex;flex-wrap:wrap;justify-content:center}
+.draw-page #emojis{display:flex;flex-wrap:wrap;justify-content:center}
+.draw-page #gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;overflow:visible;margin-top:8px}
+.draw-page .gallery-title{margin:10px 0 0!important;text-align:center}
+.draw-page .gal-card{max-width:none;min-width:0}
+.draw-page .gal-card img{height:auto;max-height:130px;object-fit:contain}
+.draw-page .tool-btn[data-tool="paint"]{background:#fef3c7;color:#92400e}
+.draw-page .tool-btn[data-tool="paint"].active{background:#fde68a;border-color:#d97706}
+
+@media(max-width:700px){
+  .hero-actions{margin-top:4px}
+  .fullscreen-btn{min-height:30px;font-size:.7rem;padding:4px 10px}
+  .hub-page .hub-grid{grid-auto-rows:minmax(76px,110px)}
+  .draw-page #pad{margin:6px auto}
+  .draw-page .tool-btn{min-width:34px;min-height:34px}
+  .draw-page .color-dot{width:28px;height:28px}
+}
+@media(max-height:650px){
+  .arcade-page #game{max-height:52dvh}
+  .draw-page #pad{aspect-ratio:16/10}
+}

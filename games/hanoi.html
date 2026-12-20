@@ -117,7 +117,7 @@ function clickPeg(i){
   else message('Bien joué ! Continue.');
 }
 
-function isSolved(){ return pegs[2].length===disks; }
+function isSolved(){ return pegs.some(function(peg){ return peg.length===disks; }); }
 
 function updateStatus(){
   $('#moves').textContent='Coups : '+moves;

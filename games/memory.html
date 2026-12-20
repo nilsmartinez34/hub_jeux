@@ -49,9 +49,10 @@
 var EMOJIS=['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔'];
 var LEVELS=[{pairs:6,cols:4},{pairs:8,cols:4},{pairs:10,cols:5},{pairs:12,cols:6}];
 var board=$('#board');
-var level=0,deck=[],first=null,lock=false,moves=0,matched=0;
+var level=0,deck=[],first=null,lock=false,moves=0,matched=0,gameId=0,mismatchTimer=null;
 
 function newGame(){
+  gameId++;clearTimeout(mismatchTimer);mismatchTimer=null;
   var cfg=LEVELS[level];
   var chosen=shuffle(EMOJIS.slice()).slice(0,cfg.pairs);
   deck=shuffle(chosen.concat(chosen));
@@ -91,10 +92,12 @@ function flip(i){
   }else{
     lock=true;
     var f=first;first=null;
-    setTimeout(function(){
+    var id=gameId;
+    mismatchTimer=setTimeout(function(){
+      if(id!==gameId)return;
       board.children[f].classList.remove('flipped');
       el.classList.remove('flipped');
-      lock=false;beep(160,0.15,'sawtooth',0.03);
+      lock=false;mismatchTimer=null;beep(160,0.15,'sawtooth',0.03);
     },800);
   }
 }

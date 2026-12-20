@@ -58,7 +58,7 @@ var SIZE=6,FLEET=[3,2,2];
 var TOTAL=FLEET.reduce(function(a,b){ return a+b; },0);
 var level=1;
 var playerShips,aiShips,playerShots,aiShots,playerHits,aiHits;
-var turn='player',over=false;
+var turn='player',over=false,gameId=0;
 
 function key(r,c){ return r+','+c; }
 
@@ -66,7 +66,7 @@ function placeFleet(){
   var ships=new Set();
   FLEET.forEach(function(len){
     var placed=false,guard=0;
-    while(!placed&&guard<300){
+    while(!placed&&guard<3000){
       guard++;
       var horizontal=Math.random()<0.5;
       var r=Math.floor(Math.random()*SIZE),c=Math.floor(Math.random()*SIZE);
@@ -83,10 +83,12 @@ function placeFleet(){
       placed=true;
     }
   });
+  if(ships.size!==TOTAL)return placeFleet();
   return ships;
 }
 
 function newGame(){
+  gameId++;
   playerShips=placeFleet();
   aiShips=placeFleet();
   playerShots=new Set();aiShots=new Set();
@@ -140,7 +142,7 @@ function playerShoot(r,c){
   playerShots.add(k);
   if(aiShips.has(k)){
     playerHits.add(k);
-    message('Touchée ! 💥 Continue ou change de case.');
+    message('Touchée ! Le tour passe à l\'adversaire.');
     beep(180,0.15,'sawtooth',0.05);
   }else{
     message('À l\'eau ! 🌊');
@@ -150,11 +152,12 @@ function playerShoot(r,c){
   if(playerHits.size===TOTAL){ win('player'); return; }
   turn='ai';
   render();
-  setTimeout(aiTurn,700);
+  var id=gameId;
+  setTimeout(function(){if(id===gameId)aiTurn();},700);
 }
 
 function aiTurn(){
-  if(over) return;
+  if(over||turn!=='ai') return;
   var cell=chooseAiShot();
   if(!cell){ turn='player'; render(); return; }
   var k=key(cell.r,cell.c);

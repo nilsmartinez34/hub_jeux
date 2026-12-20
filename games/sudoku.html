@@ -138,41 +138,78 @@ function updateSelection(){
   }
 }
 
+function validPlacement(r,c,n){
+  var old=grid[r][c];grid[r][c]=0;
+  var valid=true,i;
+  for(i=0;i<size;i++){
+    if(grid[r][i]===n||grid[i][c]===n){valid=false;break;}
+  }
+  if(valid){
+    var br=Math.floor(r/box)*box,bc=Math.floor(c/box)*box;
+    for(var rr=br;rr<br+box;rr++)for(var cc=bc;cc<bc+box;cc++)if(grid[rr][cc]===n)valid=false;
+  }
+  grid[r][c]=old;return valid;
+}
+function countFilled(){
+  var count=0;
+  for(var r=0;r<size;r++)for(var c=0;c<size;c++)if(grid[r][c])count++;
+  return count;
+}
+function completeValid(){
+  for(var i=0;i<size;i++){
+    var row={},col={};
+    for(var j=0;j<size;j++){
+      if(!grid[i][j]||row[grid[i][j]]||!grid[j][i]||col[grid[j][i]])return false;
+      row[grid[i][j]]=true;col[grid[j][i]]=true;
+    }
+  }
+  for(var br=0;br<size;br+=box)for(var bc=0;bc<size;bc+=box){
+    var boxValues={};
+    for(var r=br;r<br+box;r++)for(var c=bc;c<bc+box;c++){
+      if(!grid[r][c]||boxValues[grid[r][c]])return false;boxValues[grid[r][c]]=true;
+    }
+  }
+  return true;
+}
+
 function enterNumber(n){
   var r=selected.r,c=selected.c;
   if(given[r][c]){ beep(160,0.1,'square',0.03); return; }
   var el=cellEl(r,c);
-  if(solution[r][c]===n){
-    grid[r][c]=n; el.textContent=n;
-    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
-    beep(660,0.07,'triangle',0.04);
-    filled++;updateStatus();
-    if(filled===size*size) win();
-  }else{
+  if(!validPlacement(r,c,n)){
     errors++;updateStatus();
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
-    beep(160,0.15,'sawtooth',0.04);
+    beep(160,0.15,'sawtooth',0.04);return;
   }
+  grid[r][c]=n;el.textContent=n;
+  el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
+  beep(660,0.07,'triangle',0.04);filled=countFilled();updateStatus();
+  if(filled===size*size&&completeValid())win();
+  else if(filled===size*size)$('#message').textContent='La grille est pleine mais une règle n\'est pas respectée.';
 }
 
 function erase(){
   var r=selected.r,c=selected.c;
   if(given[r][c]||grid[r][c]===0) return;
-  grid[r][c]=0;cellEl(r,c).textContent='';filled--;updateStatus();beep(300,0.06);
+  grid[r][c]=0;cellEl(r,c).textContent='';filled=countFilled();updateStatus();beep(300,0.06);
 }
 
 function hint(){
   var empties=[];
-  for(var r=0;r<size;r++) for(var c=0;c<size;c++){
-    if(!given[r][c]&&grid[r][c]===0) empties.push([r,c]);
+  for(var r=0;r<size;r++)for(var c=0;c<size;c++)if(!given[r][c]&&grid[r][c]===0)empties.push([r,c]);
+  if(!empties.length)return;
+  var cell=pick(empties),r=cell[0],c=cell[1],choice=0;
+  if(validPlacement(r,c,solution[r][c]))choice=solution[r][c];
+  else{
+    var candidates=[];
+    for(var n=1;n<=size;n++)if(validPlacement(r,c,n))candidates.push(n);
+    if(!candidates.length){$('#message').textContent='Choisis une autre case pour cet indice.';return;}
+    choice=pick(candidates);
   }
-  if(!empties.length) return;
-  var pickCell=pick(empties),r=pickCell[0],c=pickCell[1];
-  grid[r][c]=solution[r][c];
-  var el=cellEl(r,c);el.textContent=grid[r][c];
-  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
-  filled++;updateStatus();beep(880,0.1,'triangle',0.04);
-  if(filled===size*size) win();
+  grid[r][c]=choice;var el=cellEl(r,c);el.textContent=choice;
+  el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
+  filled=countFilled();updateStatus();beep(880,0.1,'triangle',0.04);
+  if(filled===size*size&&completeValid())win();
 }
 
 function renderPad(){
