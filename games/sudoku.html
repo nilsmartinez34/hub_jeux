@@ -25,7 +25,7 @@
   .sd-cell.edge-b{border-bottom:none}
   .sd-cell.pop{animation:pop .2s ease}
   .sd-cell.shake{animation:shake .3s}
-  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
   .numpad{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px}
   .numpad .btn{min-width:56px;font-size:1.25rem}
 </style>
@@ -63,7 +63,7 @@ var LEVELS=[
   {size:9,givens:24}
 ];
 var level=0,size=4,box=2;
-var solution=[],grid=[],given=[],selected={r:0,c:0},errors=0,filled=0;
+var solution=[],grid=[],given=[],selected={r:0,c:0},errors=0,filled=0,over=false;
 var board=$('#board');
 
 function buildFull(n){
@@ -90,20 +90,61 @@ function buildFull(n){
   return g;
 }
 
-function newGame(){
-  var cfg=LEVELS[level];
-  size=cfg.size;box=size===4?2:3;
-  solution=buildFull(size);
-  grid=solution.map(function(row){return row.slice();});
-  /* given=true : case de départ figée. On vide total-givens cases au hasard. */
-  given=solution.map(function(row){return row.map(function(){return true;});});
-  var total=size*size;
-  var positions=shuffle(Array.from({length:total},function(_,i){return i;}));
-  for(var i=0;i<total-cfg.givens;i++){
-    var p=positions[i],r=Math.floor(p/size),c=p%size;
-    grid[r][c]=0;given[r][c]=false;
+/* Compte les solutions d'une grille, en s'arrêtant à `limit`.
+   Chaque ligne, colonne et carré est un masque de bits des chiffres déjà pris. */
+function countSolutions(g,n,limit){
+  var b=n===4?2:3,all=(1<<n)-1,rows=[],cols=[],boxes=[],empties=[],found=0,r,c;
+  for(r=0;r<n;r++) rows[r]=cols[r]=boxes[r]=0;
+  for(r=0;r<n;r++) for(c=0;c<n;c++){
+    var bx=Math.floor(r/b)*b+Math.floor(c/b);
+    if(g[r][c]){ var bit=1<<(g[r][c]-1);rows[r]|=bit;cols[c]|=bit;boxes[bx]|=bit; }
+    else empties.push([r,c,bx]);
   }
-  errors=0;filled=cfg.givens;selected={r:0,c:0};
+  function solve(k){
+    if(k===empties.length) return ++found>=limit;
+    /* On commence par la case qui a le moins de possibilités */
+    var best=k,bestCount=99,free=0;
+    for(var i=k;i<empties.length&&bestCount>1;i++){
+      var e=empties[i],m=all&~(rows[e[0]]|cols[e[1]]|boxes[e[2]]),count=0;
+      for(var x=m;x;x&=x-1) count++;
+      if(count<bestCount){ bestCount=count;best=i;free=m; }
+    }
+    var cell=empties[best];empties[best]=empties[k];empties[k]=cell;
+    while(free){
+      var d=free&-free;free^=d;
+      rows[cell[0]]|=d;cols[cell[1]]|=d;boxes[cell[2]]|=d;
+      if(solve(k+1)) return true;
+      rows[cell[0]]^=d;cols[cell[1]]^=d;boxes[cell[2]]^=d;
+    }
+    return false;
+  }
+  solve(0);
+  return found;
+}
+/* Vide une grille pleine case par case, tant que la solution reste unique. */
+function dig(full,n,givens){
+  var g=full.map(function(row){return row.slice();}),left=n*n;
+  shuffle(Array.from({length:n*n},function(_,i){return i;})).forEach(function(p){
+    if(left<=givens) return;
+    var r=Math.floor(p/n),c=p%n,old=g[r][c];
+    g[r][c]=0;
+    if(countSolutions(g,n,2)===1) left--; else g[r][c]=old;
+  });
+  return {grid:g,left:left};
+}
+
+function newGame(){
+  var cfg=LEVELS[level],puzzle=null,start=Date.now();
+  size=cfg.size;box=size===4?2:3;
+  /* Descendre à 24 indices ne réussit pas à chaque essai : on garde le meilleur. */
+  do{
+    var full=buildFull(size),attempt=dig(full,size,cfg.givens);
+    if(!puzzle||attempt.left<puzzle.left){ puzzle=attempt;solution=full; }
+  }while(puzzle.left>cfg.givens&&Date.now()-start<400);
+  grid=puzzle.grid;
+  /* given=true : case de départ figée */
+  given=grid.map(function(row){return row.map(function(v){return v!==0;});});
+  errors=0;filled=puzzle.left;selected={r:0,c:0};over=false;hideWin();
   renderBoard();renderPad();updateStatus();
   $('#message').textContent='Remplis la grille : chaque ligne, colonne et carré doit contenir les chiffres de 1 à '+size+'.';
 }
@@ -173,6 +214,7 @@ function completeValid(){
 }
 
 function enterNumber(n){
+  if(over) return;
   var r=selected.r,c=selected.c;
   if(given[r][c]){ beep(160,0.1,'square',0.03); return; }
   var el=cellEl(r,c);
@@ -185,28 +227,29 @@ function enterNumber(n){
   el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
   beep(660,0.07,'triangle',0.04);filled=countFilled();updateStatus();
   if(filled===size*size&&completeValid())win();
-  else if(filled===size*size)$('#message').textContent='La grille est pleine mais une règle n\'est pas respectée.';
+  else if(filled===size*size)message('La grille est pleine, mais un chiffre est faux. Un indice peut t\'aider !');
 }
 
 function erase(){
   var r=selected.r,c=selected.c;
-  if(given[r][c]||grid[r][c]===0) return;
+  if(over||given[r][c]||grid[r][c]===0) return;
   grid[r][c]=0;cellEl(r,c).textContent='';filled=countFilled();updateStatus();beep(300,0.06);
 }
 
+/* Un indice corrige d'abord une erreur, sinon remplit la case choisie ou une case vide. */
 function hint(){
-  var empties=[];
-  for(var r=0;r<size;r++)for(var c=0;c<size;c++)if(!given[r][c]&&grid[r][c]===0)empties.push([r,c]);
-  if(!empties.length)return;
-  var cell=pick(empties),r=cell[0],c=cell[1],choice=0;
-  if(validPlacement(r,c,solution[r][c]))choice=solution[r][c];
-  else{
-    var candidates=[];
-    for(var n=1;n<=size;n++)if(validPlacement(r,c,n))candidates.push(n);
-    if(!candidates.length){$('#message').textContent='Choisis une autre case pour cet indice.';return;}
-    choice=pick(candidates);
+  if(over) return;
+  var empties=[],wrong=[];
+  for(var r=0;r<size;r++)for(var c=0;c<size;c++){
+    if(grid[r][c]===0)empties.push([r,c]);
+    else if(grid[r][c]!==solution[r][c])wrong.push([r,c]);
   }
-  grid[r][c]=choice;var el=cellEl(r,c);el.textContent=choice;
+  if(!wrong.length&&!empties.length)return;
+  var cell=wrong.length?pick(wrong):grid[selected.r][selected.c]===0?[selected.r,selected.c]:pick(empties);
+  r=cell[0];c=cell[1];
+  selected={r:r,c:c};updateSelection();
+  message(wrong.length?'Cette case était fausse : la voilà corrigée.':'Indice : un '+solution[r][c]+' va ici.');
+  grid[r][c]=solution[r][c];var el=cellEl(r,c);el.textContent=solution[r][c];
   el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
   filled=countFilled();updateStatus();beep(880,0.1,'triangle',0.04);
   if(filled===size*size&&completeValid())win();
@@ -245,8 +288,8 @@ function moveSel(dr,dc){
 }
 
 function win(){
-  fanfare();confetti();
-  showWin({emoji:'🔢',title:'Sudoku réussi !',text:'Grille complète avec '+errors+' erreur(s).',onReplay:newGame});
+  over=true;fanfare();confetti();message('Bravo, grille réussie !');
+  showWin({emoji:'🔢',title:'Sudoku réussi !',text:errors?'Grille complète avec '+errors+(errors>1?' erreurs.':' erreur.'):'Grille complète sans aucune erreur !',onReplay:newGame});
 }
 
 $$('#levels .pill').forEach(function(p){
@@ -258,6 +301,7 @@ $$('#levels .pill').forEach(function(p){
 });
 
 document.addEventListener('keydown',function(e){
+  if(winOpen()) return;
   if(e.key>='1'&&e.key<='9'){
     var n=parseInt(e.key,10);
     if(n<=size){ enterNumber(n); e.preventDefault(); }

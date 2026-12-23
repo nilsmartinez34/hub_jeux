@@ -46,13 +46,13 @@
   </div>
   <div class="statusbar">
     <span class="chip" id="attempts">Essai : 1/12</span>
-    <span class="chip" id="legend">Bien placé et mal placé sont comptés séparément</span>
+    <span class="chip" id="legend">⚫ bien placé · ⚪ mal placé</span>
   </div>
   <section class="panel">
     <div class="mm-history" id="history" aria-label="Historique des essais"></div>
     <div class="mm-row" id="currentRow" aria-label="Proposition en cours"></div>
     <div class="mm-row" id="palette" aria-label="Couleurs disponibles"></div>
-    <p class="mm-help">Choisis une couleur, puis une case. Les touches 1 à 6 selectionnent aussi les couleurs.</p>
+    <p class="mm-help">Choisis une couleur, puis une case. Les touches 1 à 6 sélectionnent aussi les couleurs.</p>
     <div class="mm-row">
       <button class="btn btn-ghost" id="clearBtn" type="button">Effacer la ligne</button>
       <button class="btn btn-primary btn-big" id="validateBtn" type="button">Valider</button>
@@ -62,7 +62,7 @@
     <div id="resultZone" aria-live="polite"></div>
   </section>
   <p class="message" id="message" aria-live="polite"></p>
-  <p class="hint">Devine le code de 4 couleurs. Un pion noir compte pour une bonne couleur à la bonne place ; un pion blanc pour une bonne couleur mal placée. Les doublons sont pris en compte une seule fois.</p>
+  <p class="hint">Devine le code de 4 couleurs. Un pion noir compte pour une bonne couleur à la bonne place ; un pion blanc pour une bonne couleur mal placée. Sauf en difficile, une même couleur peut apparaître plusieurs fois.</p>
 </main>
 <script src="../assets/common.js"></script>
 <script>
@@ -80,7 +80,7 @@ var LEVELS=[
   {colors:6,maxAttempts:8,duplicates:false}
 ];
 var level=0,secret=[],current=[null,null,null,null],selectedSlot=0;
-var history=[],over=false;
+var tries=[],over=false;   /* « history » est réservé par le navigateur */
 
 function newGame(){
   hideWin();
@@ -91,10 +91,10 @@ function newGame(){
     do{c=Math.floor(Math.random()*cfg.colors);}while(!cfg.duplicates&&secret.indexOf(c)!==-1);
     secret.push(c);
   }
-  current=[null,null,null,null];selectedSlot=0;history=[];over=false;
+  current=[null,null,null,null];selectedSlot=0;tries=[];over=false;
   $('#secretZone').innerHTML='';$('#resultZone').innerHTML='';
   render();updateStatus();
-  message('Cass le code secret en '+cfg.maxAttempts+' essais maximum !');
+  message('Casse le code secret en '+cfg.maxAttempts+' essais maximum !');
 }
 
 /* Comptage par couleur : exacts d'abord, puis doublons restants. */
@@ -112,8 +112,11 @@ function scoreGuess(guess){
 }
 
 function render(){
+  keepFocus($('#palette'),function(){ keepFocus($('#currentRow'),draw); });
+}
+function draw(){
   var hist=$('#history');hist.innerHTML='';
-  history.forEach(function(h,idx){
+  tries.forEach(function(h,idx){
     var row=document.createElement('div');row.className='mm-row';
     var label=document.createElement('span');label.className='mm-label';label.textContent='#'+(idx+1);row.appendChild(label);
     h.guess.forEach(function(c){
@@ -121,8 +124,8 @@ function render(){
       p.setAttribute('aria-label',COLORS[c].name);row.appendChild(p);
     });
     var sc=document.createElement('span');sc.className='mm-score';
-    sc.textContent=h.exact+' bien placé(s) · '+h.present+' mal placé(s)';
-    sc.title=h.exact+' bien placé(s), '+h.present+' mal placé(s)';row.appendChild(sc);hist.appendChild(row);
+    sc.textContent='⚫'+h.exact+' ⚪'+h.present;
+    sc.title=scoreText(h);sc.setAttribute('role','img');sc.setAttribute('aria-label',scoreText(h));row.appendChild(sc);hist.appendChild(row);
   });
   var rowEl=$('#currentRow');rowEl.innerHTML='';
   for(var i=0;i<4;i++){
@@ -152,19 +155,18 @@ function placeColor(c){
 }
 function updateStatus(){
   var cfg=LEVELS[level];
-  $('#attempts').textContent=over?'Essais : '+history.length+'/'+cfg.maxAttempts:'Essai : '+Math.min(history.length+1,cfg.maxAttempts)+'/'+cfg.maxAttempts;
+  $('#attempts').textContent=over?'Essais : '+tries.length+'/'+cfg.maxAttempts:'Essai : '+Math.min(tries.length+1,cfg.maxAttempts)+'/'+cfg.maxAttempts;
 }
-function message(t){$('#message').textContent=t;}
-function scoreText(sc){return sc.exact+' bien placé(s), '+sc.present+' mal placé(s)';}
+function scoreText(sc){return sc.exact+(sc.exact>1?' bien placés, ':' bien placé, ')+sc.present+(sc.present>1?' mal placés':' mal placé');}
 
 function validate(){
   if(over)return;
   if(current.indexOf(null)!==-1){message('Place les 4 couleurs avant de valider !');beep(160,0.1);return;}
   var guess=current.slice(),sc=scoreGuess(guess);
-  history.push({guess:guess,exact:sc.exact,present:sc.present});
+  tries.push({guess:guess,exact:sc.exact,present:sc.present});
   current=[null,null,null,null];selectedSlot=0;
   if(sc.exact===4){over=true;render();updateStatus();win();return;}
-  if(history.length>=LEVELS[level].maxAttempts){over=true;render();updateStatus();lose();return;}
+  if(tries.length>=LEVELS[level].maxAttempts){over=true;render();updateStatus();lose();return;}
   render();updateStatus();message(scoreText(sc)+' — continue !');beep(560,0.08,'triangle');
 }
 
@@ -178,12 +180,12 @@ function showSecret(){
 function showResult(won){
   var zone=$('#resultZone');zone.innerHTML='';
   var result=document.createElement('div');result.className='mm-result';
-  result.textContent=won?'Code cassé en '+history.length+' essai(s) !':'Plus d\'essais. Observe le code secret et réessaie.';
+  result.textContent=won?'Code cassé en '+tries.length+(tries.length>1?' essais !':' essai !'):'Plus d\'essais. Observe le code secret et réessaie.';
   var replay=document.createElement('button');replay.type='button';replay.className='btn btn-primary';replay.textContent='Rejouer';
   replay.addEventListener('click',newGame);result.appendChild(replay);zone.appendChild(result);
 }
-function win(){fanfare();confetti();showSecret();message('Code cassé en '+history.length+' essai(s) !');showResult(true);}
-function lose(){beep(110,0.6,'sawtooth',0.05);showSecret();message('Plus d\'essais ! Le code était affiché ci-dessus.');showResult(false);}
+function win(){fanfare();confetti();showSecret();message('Bravo, code cassé !');showResult(true);}
+function lose(){beep(110,0.6,'sawtooth',0.05);showSecret();message('Plus d\'essais ! Le code secret est affiché ci-dessus.');showResult(false);}
 
 $('#validateBtn').addEventListener('click',validate);
 $('#newBtn').addEventListener('click',newGame);
@@ -198,7 +200,7 @@ $$('#levels .pill').forEach(function(p){
 document.addEventListener('keydown',function(e){
   if(e.target&&e.target.tagName==='INPUT')return;
   if(/^[1-6]$/.test(e.key)){var c=parseInt(e.key,10)-1;if(c<LEVELS[level].colors){placeColor(c);e.preventDefault();}}
-  else if(e.key==='Enter'){validate();e.preventDefault();}
+  else if(e.key==='Enter'){if(keyBelongsToControl(e))return;validate();e.preventDefault();}
   else if(e.key==='Backspace'){$('#clearBtn').click();e.preventDefault();}
 });
 gridKeyboard($('#currentRow'),4);

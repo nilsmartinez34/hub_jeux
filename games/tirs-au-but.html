@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tirs au but — Hub Jeux</title>
+<link rel="stylesheet" href="../assets/style.css">
+<style>
+  .penalty-page #game{background:#15803d}
+  .penalty-page #series{letter-spacing:.12em}
+</style>
+</head>
+<body class="game-page arcade-page penalty-page">
+<header class="topbar">
+  <a class="btn btn-ghost" href="../index.html">← Accueil</a>
+  <h1>⚽ Tirs au but</h1>
+  <span class="spacer"></span>
+</header>
+<main class="wrap">
+  <div class="pills" id="levels" aria-label="Difficulté">
+    <button class="pill active" data-level="0" type="button">Facile · gardien débutant</button>
+    <button class="pill" data-level="1" type="button">Moyen · gardien pro</button>
+    <button class="pill" data-level="2" type="button">Difficile · gardien légende</button>
+  </div>
+  <div class="statusbar">
+    <span class="chip" id="shot">Tir : 1/10</span>
+    <span class="chip" id="goals">Buts : 0</span>
+    <span class="chip" id="series" role="img" aria-label="Aucun tir joué">··········</span>
+    <span class="chip" id="best">Record : —</span>
+  </div>
+  <section class="panel arcade-panel">
+    <canvas id="game" width="900" height="540" role="img" aria-label="But de football gardé, vu depuis le point de penalty"></canvas>
+    <div class="arcade-controls">
+      <button class="btn btn-primary btn-big" id="shootBtn" type="button">Prendre l'élan</button>
+      <button class="btn btn-ghost" id="restartBtn" type="button">Recommencer</button>
+    </div>
+  </section>
+  <p class="message" id="message" aria-live="polite"></p>
+  <p class="hint">Vise un coin du but, garde appuyé pour faire monter la jauge, relâche dans le vert. Trop mou, le gardien a le temps d'arriver ; dans le rouge, le ballon s'envole. Clavier : flèches pour viser, Espace maintenu puis relâché pour tirer.</p>
+</main>
+<script src="../assets/common.js"></script>
+<script>
+(function(){
+  'use strict';
+  var W=900,H=540,canvas=$('#game'),ctx=fitCanvas(canvas,W,H);
+
+  /* ===== Terrain, en mètres : ballon en z=0, ligne de but en z=11 ===== */
+  var GOAL={half:3.66,h:2.44,z:11,depth:1.7},BALL_R=0.11,POST_R=0.06,G=9.81,STEP=1/240;
+  var CAM={z:-5,y:1.3},FOCAL=1224,HORIZON=150;
+  function project(x,y,z){
+    var s=FOCAL/Math.max(0.3,z-CAM.z);
+    return {x:W/2+x*s,y:HORIZON-(y-CAM.y)*s,s:s};
+  }
+  function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+  function gauss(){ return (Math.random()+Math.random()+Math.random()+Math.random()-2)/0.58; }
+
+  /* read : chance que le gardien parte du bon côté ; react : temps de réaction (s) ;
+     dive : durée du plongeon (s) ; spread : imprécision du tireur (m) */
+  var LEVELS=[
+    {read:0.45,react:0.30,dive:0.56,spread:0.13},
+    {read:0.65,react:0.22,dive:0.46,spread:0.17},
+    {read:0.85,react:0.15,dive:0.40,spread:0.20}
+  ];
+  var SHOTS=10,GREEN=[0.5,0.82];
+
+  /* ===== État ===== */
+  var level=0,series=[],phase='aim';      /* aim → charge → fly → result → aim | over */
+  var aim={x:0,y:1.2},charge=0,power=0,ball=null,keeper=null,result=null;
+  var timer=0,carry=0,clock=0,lastTime=0,jump=0,buttonMode=false;
+
+  function goals(){ return series.filter(function(r){return r==='but';}).length; }
+  function bestKey(){ return 'hub-penalty-best-'+level; }
+  function updateStatus(){
+    var best=loadNumber(bestKey()),dots='';
+    for(var i=0;i<SHOTS;i++) dots+=series[i]===undefined?'·':series[i]==='but'?'⚽':'❌';
+    $('#shot').textContent='Tir : '+Math.min(SHOTS,series.length+(phase==='result'||phase==='over'?0:1))+'/'+SHOTS;
+    $('#goals').textContent='Buts : '+goals();
+    $('#series').textContent=dots;
+    $('#series').setAttribute('aria-label',goals()+' buts sur '+series.length+' tirs joués');
+    $('#best').textContent='Record : '+(best===null?'—':best+'/'+SHOTS);
+    $('#shootBtn').disabled=phase!=='aim'&&phase!=='charge';
+    $('#shootBtn').textContent=phase==='charge'?'Tirer !':'Prendre l\'élan';
+  }
+
+  /* ===== Déroulement ===== */
+  function newGame(){
+    hideWin();series=[];aim={x:0,y:1.2};setup();
+    message('Vise un coin, garde appuyé, et relâche dans le vert !');
+  }
+  function setup(){
+    phase='aim';charge=0;result=null;carry=0;buttonMode=false;
+    ball={x:0,y:BALL_R,z:0,vx:0,vy:0,vz:0,roll:0};
+    keeper={x:0,y:1.0,angle:0,t:0,plan:null};
+    updateStatus();
+  }
+  function startCharge(){
+    if(phase!=='aim') return;
+    phase='charge';charge=0;updateStatus();
+  }
+  function release(){
+    if(phase!=='charge') return;
+    power=1-Math.abs(1-charge%2);
+    kick(planShot(aim,power),power);
+    phase='fly';updateStatus();
+    beep(130,0.09,'triangle',0.08);message('Frappe !');
+  }
+  /* Point réellement visé sur la ligne de but, imprécision comprise */
+  function planShot(target,p){
+    var over=clamp((p-GREEN[1])/(1-GREEN[1]),0,1),sigma=LEVELS[level].spread+0.55*over;
+    return {x:target.x+gauss()*sigma,y:Math.max(BALL_R,target.y+gauss()*sigma*0.8+1.3*over*over)};
+  }
+  function flightTime(p){ return 1.15-0.68*p; }
+  function kick(t,p){
+    var T=flightTime(p);
+    ball.vx=t.x/T;ball.vz=GOAL.z/T;ball.vy=(t.y-BALL_R)/T+G*T/2;
+    keeper.t=0;keeper.plan=planDive(t);
+  }
+  /* Le gardien lit le tir, ou choisit un côté au hasard */
+  function planDive(t){
+    var L=LEVELS[level],gx,gy;
+    if(Math.random()<L.read){gx=t.x+gauss()*0.3;gy=t.y+gauss()*0.25;}
+    else{gx=pick([-2.7,0,2.7])+gauss()*0.4;gy=0.4+Math.random()*1.5;}
+    var angle=clamp(gx/2.2,-1,1)*1.35;
+    return {angle:angle,x:clamp(gx-Math.sin(angle)*0.95,-2.3,2.3),y:clamp(gy-Math.cos(angle)*0.9,0.35,1.35)};
+  }
+  function moveKeeper(dt){
+    var L=LEVELS[level],k=keeper;k.t+=dt;
+    if(!k.plan) return;
+    var p=clamp((k.t-L.react)/L.dive,0,1);p=1-(1-p)*(1-p);
+    k.x=k.plan.x*p;k.angle=k.plan.angle*p;k.y=1.0+(k.plan.y-1.0)*p;
+    /* Une fois le plongeon fini, il retombe au sol */
+    var after=k.t-L.react-L.dive;
+    if(after>0&&Math.abs(k.plan.angle)>0.5) k.y=Math.max(0.3,k.y-4*after*after);
+  }
+  /* Distance du ballon au corps du gardien, bras tendus */
+  function keeperDistance(x,y){
+    var ux=Math.sin(keeper.angle),uy=Math.cos(keeper.angle);
+    var l=clamp((x-keeper.x)*ux+(y-keeper.y)*uy,-0.9,1.0);
+    var dx=x-keeper.x-ux*l,dy=y-keeper.y-uy*l;
+    return Math.sqrt(dx*dx+dy*dy);
+  }
+  /* Que se passe-t-il quand le ballon atteint la ligne de but ? */
+  function judge(x,y){
+    if(keeperDistance(x,y)<BALL_R+0.23) return 'arret';
+    var side=Math.abs(x)-GOAL.half,bar=y-GOAL.h,touch=BALL_R+POST_R;
+    var inside=side<0&&bar<0;
+    var onPost=Math.abs(side)<touch&&bar<touch,onBar=Math.abs(bar)<touch&&side<touch;
+    if(onPost||onBar) return inside?'but':'poteau';
+    return inside?'but':'dehors';
+  }
+  function moveBall(dt){
+    var b=ball,pz=b.z,px=b.x,py=b.y;
+    b.vy-=G*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.roll+=b.vz*dt*5;
+    if(b.y<BALL_R){b.y=BALL_R;if(b.vy<0)b.vy*=-0.5;b.vx*=0.985;b.vz*=0.985;}
+    if(!result&&b.z>=GOAL.z){
+      var f=(GOAL.z-pz)/(b.z-pz);settle(judge(px+(b.x-px)*f,py+(b.y-py)*f));
+    }
+    if(result==='but'){
+      /* Filet : fond, côtés et toit retiennent le ballon */
+      if(b.z>GOAL.z+GOAL.depth-0.2&&b.vz>0){b.vz*=-0.08;b.vx*=0.25;b.vy*=0.3;}
+      if(Math.abs(b.x)>GOAL.half-BALL_R&&b.x*b.vx>0) b.vx*=-0.1;
+      if(b.y>GOAL.h-BALL_R&&b.vy>0) b.vy=0;
+    }else if(result&&b.z>17&&b.vz>0&&b.y<1.1) b.vz*=-0.3;
+  }
+  function settle(r){
+    result=r;series.push(r);timer=1.9;phase='result';
+    if(r==='but'){jump=1;fanfare();message(pick(['But ! Le gardien est battu !','Quel tir ! But !','Au fond des filets !']));}
+    else if(r==='arret'){
+      ball.vz*=-0.22;ball.vx=ball.vx*0.3+(ball.x>=keeper.x?1:-1)*2.2;ball.vy=1.5;
+      beep(170,0.2,'sawtooth',0.05);message('Arrêt du gardien ! '+(power<GREEN[0]?'Frappe plus fort.':'Vise plus près des poteaux.'));
+    }else if(r==='poteau'){
+      ball.vz*=-0.45;ball.vx*=-0.5;ball.vy*=0.4;
+      beep(900,0.3,'triangle',0.07);message('Sur le montant ! Si près…');
+    }else{beep(120,0.35,'sawtooth',0.04);message(power>GREEN[1]?'Trop fort : le ballon s\'envole ! Relâche dans le vert.':'À côté ! Vise un peu plus vers l\'intérieur.');}
+    updateStatus();
+  }
+  function next(){
+    if(series.length<SHOTS){setup();message('Tir '+(series.length+1)+' : à toi !');return;}
+    phase='over';
+    var n=goals(),best=loadNumber(bestKey()),record=n>0&&(best===null||n>best);
+    if(record) saveNumber(bestKey(),n);
+    updateStatus();
+    if(n>=7) confetti();
+    showWin({emoji:n>=7?'🏆':'⚽',title:n===SHOTS?'Sans-faute !':record&&best!==null?'Nouveau record !':n>=7?'Quel buteur !':n>=4?'Bien joué !':'Série terminée',
+      text:n+(n>1?' buts':' but')+' sur '+SHOTS+' tirs.',onReplay:newGame});
+  }
+
+  /* ===== Dessin ===== */
+  var crowd=(function(){
+    var list=[],c=['#f87171','#fbbf24','#60a5fa','#f8fafc','#34d399','#c084fc'];
+    for(var r=0;r<6;r++) for(var i=0;i<62;i++) list.push({x:i*15+(r%2)*7-4,y:16+r*17,c:c[(i*7+r*5+(i*i)%5)%6],p:(i*13+r*29)%10});
+    return list;
+  })();
+  function drawBack(){
+    ctx.fillStyle='#1e293b';ctx.fillRect(0,0,W,HORIZON+30);
+    crowd.forEach(function(p){
+      var y=p.y+(jump>0?-Math.abs(Math.sin(clock*9+p.p))*9*jump:0);
+      ctx.fillStyle='#e8b48c';ctx.beginPath();ctx.arc(p.x,y,4,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=p.c;ctx.fillRect(p.x-5,y+4,10,9);
+    });
+    /* Panneaux au bord du terrain */
+    var a=project(0,0.95,17),b=project(0,0,17);
+    ctx.fillStyle='#4338ca';ctx.fillRect(0,a.y,W,b.y-a.y);
+    ctx.fillStyle='#fde68a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+(b.y-a.y)*0.55+'px "Trebuchet MS",sans-serif';
+    for(var i=0;i<4;i++) ctx.fillText('★ HUB JEUX ★',112+i*225,(a.y+b.y)/2);
+    /* Pelouse tondue en bandes */
+    for(var z=17;z>-4.5;z-=1.5){
+      var y1=project(0,0,z).y,y2=project(0,0,Math.max(-4.6,z-1.5)).y;
+      ctx.fillStyle=Math.round(z/1.5)%2?'#22a045':'#1c8f3c';ctx.fillRect(0,y1,W,Math.min(H,y2)-y1+1);
+    }
+    ctx.strokeStyle='rgba(255,255,255,.85)';
+    ground([[-14,GOAL.z],[14,GOAL.z]],3);
+    ground([[-9.16,GOAL.z],[-9.16,5.5],[9.16,5.5],[9.16,GOAL.z]],3);
+    var s=project(0,0,0);
+    ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.ellipse(s.x,s.y,24,8,0,0,Math.PI*2);ctx.fill();
+  }
+  function ground(points,width){
+    ctx.lineWidth=width;ctx.beginPath();
+    points.forEach(function(p){var q=project(p[0],0,p[1]);ctx.lineTo(q.x,q.y);});ctx.stroke();
+  }
+  function seg(a,b){ ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y); }
+  function drawNet(){
+    var g=GOAL,back=g.z+g.depth,i,x,y;
+    ctx.fillStyle='rgba(15,23,42,.22)';
+    var c=[project(-g.half,g.h,g.z),project(g.half,g.h,g.z),project(g.half,0,g.z),project(-g.half,0,g.z)];
+    ctx.beginPath();c.forEach(function(p){ctx.lineTo(p.x,p.y);});ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.42)';ctx.lineWidth=1;ctx.beginPath();
+    var top=g.h*0.9;
+    for(i=0;i<=24;i++){
+      x=-g.half+i*g.half/12;
+      /* Le filet se gonfle là où le ballon l'a frappé */
+      var bulge=result==='but'?0.5*jump*Math.exp(-Math.pow((x-ball.x)/0.9,2)):0;
+      seg(project(x,0,back+bulge),project(x,top,back+bulge*0.6));seg(project(x,top,back),project(x,g.h,g.z));
+    }
+    for(i=0;i<=8;i++){
+      y=top*i/8;
+      seg(project(-g.half,y,back),project(g.half,y,back));
+      seg(project(-g.half,g.h*i/8,g.z),project(-g.half,y,back));seg(project(g.half,g.h*i/8,g.z),project(g.half,y,back));
+    }
+    ctx.stroke();
+  }
+  function drawFrame(){
+    var g=GOAL,a=project(-g.half,0,g.z),b=project(-g.half,g.h,g.z),c=project(g.half,g.h,g.z),d=project(g.half,0,g.z);
+    ctx.lineJoin='round';ctx.lineCap='butt';
+    [['#94a3b8',11],['#ffffff',8]].forEach(function(s){
+      ctx.strokeStyle=s[0];ctx.lineWidth=s[1];ctx.beginPath();
+      ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.lineTo(d.x,d.y);ctx.stroke();
+    });
+  }
+  function drawKeeper(){
+    var k=keeper,idle=phase==='aim'||phase==='charge',sway=idle?Math.sin(clock*3)*0.18:0;
+    var c=project(k.x+sway,k.y,GOAL.z),s=c.s,sh=project(k.x+sway,0,GOAL.z);
+    var spread=clamp((k.t-LEVELS[level].react)/0.2,0,1)*(k.plan?1:0);
+    ctx.fillStyle='rgba(0,40,10,.35)';ctx.beginPath();ctx.ellipse(sh.x,sh.y,(0.35+Math.abs(Math.sin(k.angle))*0.6)*s,0.1*s,0,0,Math.PI*2);ctx.fill();
+    ctx.save();ctx.translate(c.x,c.y);ctx.rotate(k.angle);ctx.scale(s,s);ctx.lineCap='round';ctx.lineJoin='round';
+    function limb(color,width,pts){
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();
+      pts.forEach(function(p){ctx.lineTo(p[0],p[1]);});ctx.stroke();
+    }
+    var knee=idle?0.05+0.03*Math.sin(clock*6):0;
+    [-1,1].forEach(function(d){
+      limb('#1e293b',0.17,[[d*0.1,0.12],[d*(0.17+knee),0.48]]);
+      limb('#facc15',0.12,[[d*(0.17+knee),0.52],[d*0.16,0.85]]);
+      limb('#111827',0.12,[[d*0.16,0.93],[d*0.22,0.93]]);
+      /* Bras : écartés en attente, tendus au-dessus de la tête en plongeon */
+      var hand=[d*(0.62-0.44*spread),-0.05-0.92*spread],elbow=[d*(0.42-0.14*spread),-0.15-0.38*spread];
+      limb('#f97316',0.13,[[d*0.2,-0.36],elbow,hand]);
+      ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(hand[0],hand[1],0.105,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#16a34a';ctx.lineWidth=0.03;ctx.stroke();
+    });
+    ctx.fillStyle='#f97316';ctx.beginPath();
+    ctx.moveTo(-0.26,-0.42);ctx.lineTo(0.26,-0.42);ctx.lineTo(0.19,0.14);ctx.lineTo(-0.19,0.14);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#f97316';ctx.lineWidth=0.08;ctx.stroke();
+    ctx.fillStyle='#fff';ctx.font='bold 0.26px "Trebuchet MS",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('1',0,-0.15);
+    ctx.fillStyle='#e8b48c';ctx.beginPath();ctx.arc(0,-0.65,0.15,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#451a03';ctx.beginPath();ctx.arc(0,-0.69,0.155,Math.PI,0);ctx.fill();
+    ctx.fillStyle='#1f2937';[-1,1].forEach(function(d){ctx.beginPath();ctx.arc(d*0.055,-0.63,0.02,0,Math.PI*2);ctx.fill();});
+    ctx.restore();
+  }
+  function drawBall(){
+    var b=ball,p=project(b.x,b.y,b.z),r=BALL_R*p.s*1.15,g=project(b.x,0,b.z);
+    if(b.z>24) return;
+    ctx.fillStyle='rgba(0,40,10,'+clamp(0.4-b.y*0.1,0.08,0.4)+')';
+    ctx.beginPath();ctx.ellipse(g.x,g.y,r*1.05,r*0.35,0,0,Math.PI*2);ctx.fill();
+    ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.clip();
+    var sh=ctx.createRadialGradient(p.x-r*0.35,p.y-r*0.4,r*0.1,p.x,p.y,r);
+    sh.addColorStop(0,'#fff');sh.addColorStop(1,'#b6c0cc');ctx.fillStyle=sh;ctx.fillRect(p.x-r,p.y-r,2*r,2*r);
+    ctx.fillStyle='#1f2937';
+    /* Taches réparties sur la sphère, qui tourne en avançant */
+    [[0,0],[0,1.25],[0,2.5],[0,3.75],[0,5],[1.05,0.6],[1.05,2.7],[1.05,4.8],[-1.05,0.6],[-1.05,2.7],[-1.05,4.8]].forEach(function(q){
+      var a=q[1]+b.roll,front=Math.cos(q[0])*Math.cos(a);
+      if(front<=0.05) return;
+      ctx.beginPath();ctx.ellipse(p.x+Math.sin(q[0])*r,p.y-Math.cos(q[0])*Math.sin(a)*r,r*0.25*Math.max(0.3,Math.cos(q[0])),r*0.25*front+0.5,0,0,Math.PI*2);ctx.fill();
+    });
+    ctx.restore();
+    ctx.strokeStyle='rgba(15,23,42,.55)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.stroke();
+  }
+  function drawAim(){
+    var p=project(aim.x,aim.y,GOAL.z);
+    [['rgba(15,23,42,.8)',7],['#fde047',3.5]].forEach(function(s){
+      ctx.strokeStyle=s[0];ctx.lineWidth=s[1];ctx.lineCap='round';ctx.beginPath();ctx.arc(p.x,p.y,17,0,Math.PI*2);ctx.stroke();
+      ctx.beginPath();
+      [[-1,0],[1,0],[0,-1],[0,1]].forEach(function(d){ctx.moveTo(p.x+d[0]*9,p.y+d[1]*9);ctx.lineTo(p.x+d[0]*25,p.y+d[1]*25);});
+      ctx.stroke();
+    });
+  }
+  function drawGauge(){
+    var x=40,y=205,h=290,w=30,v=1-Math.abs(1-charge%2);
+    ctx.fillStyle='rgba(15,23,42,.75)';ctx.fillRect(x-6,y-6,w+12,h+12);
+    [[0,GREEN[0],'#38bdf8'],[GREEN[0],GREEN[1],'#22c55e'],[GREEN[1],1,'#ef4444']].forEach(function(z){
+      ctx.fillStyle=z[2];ctx.fillRect(x,y+h*(1-z[1]),w,h*(z[1]-z[0]));
+    });
+    if(phase==='charge'){
+      var m=y+h*(1-v);
+      ctx.fillStyle='#fff';ctx.strokeStyle='#0f172a';ctx.lineWidth=2;
+      ctx.fillRect(x-5,m-4,w+10,8);ctx.strokeRect(x-5,m-4,w+10,8);
+      ctx.beginPath();ctx.moveTo(x+w+8,m);ctx.lineTo(x+w+24,m-10);ctx.lineTo(x+w+24,m+10);ctx.closePath();ctx.fill();ctx.stroke();
+    }
+  }
+  function drawBanner(){
+    if(phase!=='result') return;
+    var text={but:'BUT !',arret:'ARRÊT !',poteau:'POTEAU !',dehors:'À CÔTÉ !'}[result];
+    ctx.globalAlpha=clamp(timer*2,0,1);
+    ctx.font='bold 84px "Trebuchet MS",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+    ctx.lineWidth=14;ctx.strokeStyle='#0f172a';ctx.strokeText(text,W/2,390);
+    ctx.fillStyle=result==='but'?'#fde047':'#fecaca';ctx.fillText(text,W/2,390);ctx.globalAlpha=1;
+  }
+  function draw(){
+    drawBack();drawNet();
+    var behind=ball.z>GOAL.z;
+    if(behind) drawBall();
+    drawKeeper();drawFrame();
+    if(!behind) drawBall();
+    if(phase==='aim'||phase==='charge'){drawAim();drawGauge();}
+    drawBanner();
+  }
+
+  /* ===== Boucle ===== */
+  function update(dt){
+    clock+=dt;jump=Math.max(0,jump-dt*0.6);
+    if(phase==='charge') charge+=dt*1.05;
+    if(phase==='fly'||phase==='result'){
+      carry+=dt;
+      while(carry>=STEP){carry-=STEP;moveKeeper(STEP);moveBall(STEP);}
+    }
+    if(phase==='result'){timer-=dt;if(timer<=0) next();}
+  }
+  function loop(time){
+    requestAnimationFrame(loop);
+    var dt=lastTime?Math.min((time-lastTime)/1000,0.05):0.016;lastTime=time;
+    update(dt);draw();
+  }
+
+  /* ===== Commandes ===== */
+  function setAim(x,y){ aim.x=clamp(x,-4.3,4.3);aim.y=clamp(y,BALL_R,3); }
+  function aimAt(e){
+    var p=canvasPoint(canvas,e,W,H),s=FOCAL/(GOAL.z-CAM.z);
+    setAim((p.x-W/2)/s,CAM.y-(p.y-HORIZON)/s);
+  }
+  canvas.addEventListener('pointerdown',function(e){
+    e.preventDefault();
+    if(phase!=='aim') return;
+    aimAt(e);startCharge();
+    try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+  });
+  canvas.addEventListener('pointermove',function(e){
+    if(phase==='aim'&&e.pointerType==='mouse'||phase==='charge'&&!buttonMode) aimAt(e);
+  });
+  canvas.addEventListener('pointerup',function(){ if(!buttonMode) release(); });
+  canvas.addEventListener('pointercancel',function(){ if(phase==='charge'){phase='aim';updateStatus();} });
+  $('#shootBtn').addEventListener('click',function(){
+    if(phase==='aim'){buttonMode=true;startCharge();message('Appuie encore quand la jauge est dans le vert !');}
+    else release();
+  });
+  $('#restartBtn').addEventListener('click',newGame);
+  $$('#levels .pill').forEach(function(p){
+    p.addEventListener('click',function(){
+      level=parseInt(p.dataset.level,10);
+      $$('#levels .pill').forEach(function(x){x.classList.toggle('active',x===p);});
+      newGame();
+    });
+  });
+  document.addEventListener('keydown',function(e){
+    if(winOpen()) return;
+    if(e.key===' '){ if(keyBelongsToControl(e)) return; if(!e.repeat) startCharge(); }
+    else if(e.key==='ArrowLeft') setAim(aim.x-0.15,aim.y);
+    else if(e.key==='ArrowRight') setAim(aim.x+0.15,aim.y);
+    else if(e.key==='ArrowUp') setAim(aim.x,aim.y+0.12);
+    else if(e.key==='ArrowDown') setAim(aim.x,aim.y-0.12);
+    else return;
+    e.preventDefault();
+  });
+  document.addEventListener('keyup',function(e){ if(e.key===' '&&!buttonMode) release(); });
+
+  newGame();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

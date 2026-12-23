@@ -62,7 +62,8 @@ function newGame(){
   message(vsAI?'À toi de jouer ! Prends 1, 2 ou 3 jetons.':'À 🧒 de jouer !');
 }
 
-function render(){
+function render(){ keepFocus($('#heaps'),draw); }
+function draw(){
   var container=$('#heaps');
   container.innerHTML='';
   heaps.forEach(function(count,i){
@@ -87,7 +88,7 @@ function render(){
           b.className='btn btn-primary';
           b.textContent='−'+take;
           b.disabled=over||count<take||(vsAI&&current===1);
-          b.setAttribute('aria-label','Prendre '+take+' jetons du tas '+(i+1));
+          b.setAttribute('aria-label','Prendre '+take+(take>1?' jetons':' jeton')+' du tas '+(i+1));
           b.addEventListener('click',function(){ play(i,take); });
           actions.appendChild(b);
         })(take);
@@ -123,7 +124,7 @@ function play(heap,take){
     var id=gameId;
     setTimeout(function(){if(id===gameId)aiMove();},700);
   }else{
-    message(vsAI?'À toi de jouer !':'À 🟡 de jouer !');
+    message(vsAI?'À toi de jouer !':'À '+(current===0?'🧒':'🟡')+' de jouer !');
   }
 }
 
@@ -145,19 +146,17 @@ function aiMove(){
     return;
   }
   current=0;
-  updateStatus();
-  message('À toi de jouer !');
+  render();updateStatus();
+  message('L\'IA a pris '+move.take+(move.take>1?' jetons':' jeton')+' dans le tas '+(move.heap+1)+'. À toi de jouer !');
 }
 
+/* Coup gagnant : comme on prend 3 jetons au plus, un tas vaut son reste modulo 4. */
 function xorMove(){
-  var xs=heaps[0]^heaps[1]^heaps[2];
+  var g=heaps.map(function(h){ return h%4; }),xs=g[0]^g[1]^g[2];
   if(xs===0) return null;
   for(var i=0;i<3;i++){
-    var target=heaps[i]^xs;
-    if(target<heaps[i]){
-      var take=heaps[i]-target;
-      if(take>=1&&take<=3) return {heap:i,take:take};
-    }
+    var target=g[i]^xs;
+    if(target<g[i]) return {heap:i,take:g[i]-target};
   }
   return null;
 }
@@ -196,6 +195,7 @@ $$('#levels .pill').forEach(function(p){
   });
 });
 
+gridKeyboard($('#heaps'),3);
 newGame();
 </script>
 </body>

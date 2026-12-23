@@ -12,7 +12,7 @@
     background:linear-gradient(145deg,#e0e7ff,#c7d2fe);
     font-weight:800;display:flex;align-items:center;justify-content:center;
     width:var(--cell);height:var(--cell);font-size:calc(var(--cell) * 0.55);
-    user-select:none;-webkit-user-select:none;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
   }
   .dm-cell.revealed{background:#f8fafc;box-shadow:inset 0 0 0 1px #e2e8f0}
   .dm-cell.mine{background:#fecaca}
@@ -57,21 +57,23 @@ var LEVELS=[
 var level=0,rows=9,cols=9,mines=10;
 var cells=[],firstClick=true,revealedCount=0,flagMode=false,over=false;
 var cursor={r:0,c:0};
-var pressTimer=null,longPressed=false;
+var pressTimer=null,longPressed=false,touching=false;
 var board=$('#board');
 
 function sizeBoard(){
-  var availableW=Math.max(120,Math.min(window.innerWidth-32,900));
+  var cs=getComputedStyle(board.parentNode);
+  var availableW=board.parentNode.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
   var availableH=Math.max(160,window.innerHeight-230);
   var cellW=Math.floor((availableW-(cols-1)*2-12)/cols);
   var cellH=Math.floor((availableH-(rows-1)*2-12)/rows);
-  var cellPx=Math.max(8,Math.min(38,cellW,cellH));
+  /* La page défile si besoin : des cases touchables valent mieux que tout voir. */
+  var cellPx=Math.max(8,Math.min(38,cellW,Math.max(24,cellH)));
   board.style.setProperty('--cell',cellPx+'px');
   board.style.gridTemplateColumns='repeat('+cols+','+cellPx+'px)';
 }
 
 function newGame(){
-  clearTimeout(pressTimer);longPressed=false;
+  clearTimeout(pressTimer);longPressed=false;hideWin();
   var cfg=LEVELS[level];
   rows=cfg.rows;cols=cfg.cols;mines=cfg.mines;
   cells=[];
@@ -86,13 +88,18 @@ function newGame(){
   for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
     var b=document.createElement('button');
     b.className='dm-cell';
-    b.setAttribute('aria-label','Case ligne '+(r+1)+' colonne '+(c+1));
     bindCell(b,r,c);
-    cells[r][c].el=b;
+    cells[r][c].el=b;labelCell(r,c);
     board.appendChild(b);
   }
   updateCursor();updateStatus();
   $('#message').textContent='Clique sur une case pour commencer. La première case ne contient jamais de mine !';
+}
+
+function labelCell(r,c){
+  var cell=cells[r][c];
+  cell.el.setAttribute('aria-label','Ligne '+(r+1)+' colonne '+(c+1)+' : '+
+    (cell.revealed?(cell.near?cell.near+(cell.near>1?' mines':' mine')+' autour':'vide'):cell.flagged?'drapeau':'cachée'));
 }
 
 function bindCell(b,r,c){
@@ -101,9 +108,16 @@ function bindCell(b,r,c){
     if(longPressed){ longPressed=false; return; }
     if(flagMode) toggleFlag(r,c); else reveal(r,c);
   });
-  b.addEventListener('contextmenu',function(e){ e.preventDefault(); toggleFlag(r,c); });
-  b.addEventListener('pointerdown',function(){
-    longPressed=false;
+  b.addEventListener('contextmenu',function(e){
+    e.preventDefault();clearTimeout(pressTimer);
+    /* Au doigt, l'appui long déclenche aussi ce menu : un seul drapeau par appui. */
+    if(longPressed) return;
+    if(touching) longPressed=true;
+    toggleFlag(r,c);
+  });
+  b.addEventListener('pointerdown',function(e){
+    longPressed=false;touching=e.pointerType!=='mouse';clearTimeout(pressTimer);
+    if(e.button!==0) return;
     pressTimer=setTimeout(function(){
       longPressed=true;toggleFlag(r,c);beep(300,0.08);
     },450);
@@ -152,6 +166,7 @@ function reveal(r,c){
     cl.el.classList.add('revealed');
     cl.el.textContent=cl.near>0?String(cl.near):'';
     if(cl.near>0) cl.el.classList.add('n'+cl.near);
+    labelCell(rr,cc);
     if(cl.near===0){
       for(var dr=-1;dr<=1;dr++) for(var dc=-1;dc<=1;dc++){
         var r2=rr+dr,c2=cc+dc;
@@ -171,26 +186,24 @@ function toggleFlag(r,c){
   cell.flagged=!cell.flagged;
   cell.el.classList.toggle('flagged',cell.flagged);
   cell.el.textContent=cell.flagged?'🚩':'';
+  labelCell(r,c);
   beep(cell.flagged?700:400,0.06);
   updateStatus();
 }
 
 function gameOver(hitR,hitC){
   over=true;
-  cells[hitR][hitC].el.classList.add('mine');
-  cells[hitR][hitC].el.textContent='💥';
+
   for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
     var cell=cells[r][c];
     if(cell.mine&&!cell.flagged){
       cell.el.classList.add('revealed','mine');
-      cell.el.textContent='💣';
-    }
+      cell.el.textContent=r===hitR&&c===hitC?'💥':'💣';
+    }else if(cell.flagged&&!cell.mine) cell.el.textContent='❌';   /* drapeau mal placé */
   }
   beep(120,0.5,'sawtooth',0.05);
   $('#message').textContent='Boum ! Tu as touché une mine.';
-  setTimeout(function(){
-    showWin({emoji:'💥',title:'Oups !',text:'Tu as touché une mine. Essaie encore !',onReplay:newGame});
-  },600);
+  showWinLater({emoji:'💥',title:'Oups !',text:'Tu as touché une mine. Essaie encore !',onReplay:newGame},1200);
 }
 
 function win(){
@@ -207,9 +220,14 @@ function updateStatus(){
 
 function updateCursor(){
   var all=board.children;
-  for(var i=0;i<all.length;i++) all[i].classList.remove('cursor');
+  for(var i=0;i<all.length;i++){ all[i].classList.remove('cursor');all[i].tabIndex=-1; }
   var el=cells[cursor.r]&&cells[cursor.r][cursor.c]?cells[cursor.r][cursor.c].el:null;
-  if(el) el.classList.add('cursor');
+  if(el){ el.classList.add('cursor');el.tabIndex=0; }
+}
+/* Le focus suit le curseur : Entrée agit toujours sur la case entourée. */
+function moveCursor(dr,dc){
+  cursor={r:(cursor.r+dr+rows)%rows,c:(cursor.c+dc+cols)%cols};
+  updateCursor();cells[cursor.r][cursor.c].el.focus();
 }
 
 $$('#levels .pill').forEach(function(p){
@@ -227,15 +245,13 @@ $('#flagBtn').addEventListener('click',function(){
 });
 
 document.addEventListener('keydown',function(e){
-  if(over) return;
-  if(e.target&&e.target.tagName==='INPUT') return;
-  if(e.target&&e.target.tagName==='BUTTON'&&!e.target.classList.contains('dm-cell')) return;
-  if(e.target&&e.target.classList.contains('dm-cell')&&(e.key==='Enter'||e.key===' ')) return;
-  if(e.key==='ArrowUp'){ cursor.r=(cursor.r-1+rows)%rows; updateCursor(); e.preventDefault(); }
-  else if(e.key==='ArrowDown'){ cursor.r=(cursor.r+1)%rows; updateCursor(); e.preventDefault(); }
-  else if(e.key==='ArrowLeft'){ cursor.c=(cursor.c-1+cols)%cols; updateCursor(); e.preventDefault(); }
-  else if(e.key==='ArrowRight'){ cursor.c=(cursor.c+1)%cols; updateCursor(); e.preventDefault(); }
+  if(over||winOpen()) return;
+  if(e.key==='ArrowUp'){ moveCursor(-1,0); e.preventDefault(); }
+  else if(e.key==='ArrowDown'){ moveCursor(1,0); e.preventDefault(); }
+  else if(e.key==='ArrowLeft'){ moveCursor(0,-1); e.preventDefault(); }
+  else if(e.key==='ArrowRight'){ moveCursor(0,1); e.preventDefault(); }
   else if(e.key==='Enter'||e.key===' '){
+    if(keyBelongsToControl(e)) return;   /* la case ou le bouton gère lui-même la touche */
     if(flagMode) toggleFlag(cursor.r,cursor.c); else reveal(cursor.r,cursor.c);
     e.preventDefault();
   }

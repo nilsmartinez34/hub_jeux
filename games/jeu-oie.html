@@ -47,7 +47,7 @@
     </div>
   </section>
   <p class="message" id="message"></p>
-  <p class="hint"> 🌉 Pont : avance plus loin · 🔒 Prison : passe ton tour · 🕳️ Abîme : recule · 🐦 Oie : avance jusqu'à une case lointaine. Atteins la case 30 pour gagner !</p>
+  <p class="hint">🌉 Pont : avance plus loin · 🔒 Prison : passe ton tour · 🕳️ Abîme : recule · 🐦 Oie : avance jusqu'à une case lointaine. Atteins la case 30 pour gagner !</p>
 </main>
 <script src="../assets/common.js"></script>
 <script>
@@ -62,15 +62,18 @@ var SPECIALS={
   27:{type:'abime',to:21,label:'🕳️ Abîme ! Retourne à la case 21'}
 };
 var players=[{name:'Lapin',emoji:'🐰',pos:0,skip:false},{name:'Renard',emoji:'🦊',pos:0,skip:false}];
-var current=0,vsAI=true,over=false,gameId=0,rollTimer=null;
+var current=0,vsAI=true,over=false,busy=false,turnTimer=null;
+
+/* Une seule étape du tour en attente à la fois ; une nouvelle partie l'annule. */
+function later(fn,ms){ clearTimeout(turnTimer);turnTimer=setTimeout(fn,ms); }
 
 function newGame(){
-  gameId++;clearTimeout(rollTimer);rollTimer=null;
+  clearTimeout(turnTimer);busy=false;hideWin();
   players=[{name:'Lapin',emoji:'🐰',pos:0,skip:false},{name:'Renard',emoji:'🦊',pos:0,skip:false}];
   current=0;over=false;
   $('#dice').textContent='🎲';
   render();updateStatus();
-  message('À '+players[0].name+' de lancer le dé !');
+  message(players[0].emoji+' '+players[0].name+' commence : lance le dé !');
 }
 
 function render(){
@@ -120,63 +123,60 @@ function render(){
 
 function updateStatus(){
   $('#turn').textContent='Tour de : '+players[current].emoji+' '+players[current].name;
-  $('#rollBtn').disabled=over||(vsAI&&current===1);
+  $('#rollBtn').disabled=over||busy||(vsAI&&current===1);
 }
 
-function message(t){ $('#message').textContent=t; }
-
+/* Le tour se déroule par étapes : dé, avance case par case, effet, joueur suivant. */
 function roll(automatic){
-  if(over||(!automatic&&vsAI&&current===1)) return;
-  var p=players[current];
-  if(p.skip){
-    p.skip=false;
-    message(p.emoji+' '+p.name+' est en prison : il passe son tour !');
-    beep(200,0.15,'sawtooth',0.04);
-    nextTurn();
-    return;
-  }
-  var dice=1+Math.floor(Math.random()*6);
+  if(over||busy||(!automatic&&vsAI&&current===1)) return;
+  busy=true;updateStatus();
+  var p=players[current],dice=1+Math.floor(Math.random()*6);
   $('#dice').textContent=DICE[dice-1];
   beep(500+dice*60,0.08,'triangle',0.05);
-  p.pos=Math.min(p.pos+dice,30);
-  message(p.emoji+' '+p.name+' avance de '+dice+' case(s) !');
-  render();
+  message(p.emoji+' '+p.name+' avance de '+dice+(dice>1?' cases !':' case !'));
+  later(function(){ advance(p,Math.min(p.pos+dice,30)); },400);
+}
+function advance(p,target){
+  p.pos++;render();beep(380+p.pos*8,0.04,'triangle',0.03);
+  if(p.pos<target){ later(function(){ advance(p,target); },190); return; }
   if(p.pos>=30){ win(current); return; }
   var sp=SPECIALS[p.pos];
-  if(sp){
-    if(sp.type==='prison'){
-      p.skip=true;
-      message(p.emoji+' '+sp.label);
-    }else{
-      p.pos=sp.to;
-      message(p.emoji+' '+sp.label);
-      render();
-      if(p.pos>=30){ win(current); return; }
-    }
-  }
-  nextTurn();
+  if(!sp){ later(nextTurn,700); return; }
+  message(p.emoji+' '+sp.label);
+  beep(sp.type==='pont'||sp.type==='oie'?760:200,0.15,sp.type==='pont'||sp.type==='oie'?'triangle':'sawtooth',0.04);
+  if(sp.type==='prison'){ p.skip=true;later(nextTurn,1500);return; }
+  later(function(){ p.pos=sp.to;render();later(nextTurn,900); },1100);
 }
 
 function nextTurn(){
   if(over) return;
-  current=1-current;
+  current=1-current;busy=false;
+  var p=players[current];
+  if(p.skip){
+    p.skip=false;busy=true;updateStatus();
+    message(p.emoji+' '+p.name+' est en prison et passe son tour !');
+    beep(200,0.15,'sawtooth',0.04);
+    later(nextTurn,1500);
+    return;
+  }
   updateStatus();
   if(vsAI&&current===1){
-    message('🤖 Le Renard réfléchit...');
-    var id=gameId;
-    rollTimer=setTimeout(function(){if(id===gameId)roll(true);},900);
+    message('🤖 Le Renard va lancer le dé…');
+    later(function(){ roll(true); },800);
   }else{
-    message('À '+players[current].emoji+' '+players[current].name+' de jouer !');
-    $('#rollBtn').focus();
+    message('À '+p.emoji+' '+p.name+' de jouer !');
+    /* Rend le focus au bouton, sans le voler à un autre élément */
+    if(document.activeElement===document.body) $('#rollBtn').focus();
   }
 }
 
 function win(pi){
-  over=true;
-  fanfare();confetti();
+  over=true;busy=false;updateStatus();
+  if(vsAI&&pi===1) beep(110,0.6,'sawtooth',0.05);
+  else{ fanfare();confetti(); }
   message(players[pi].emoji+' '+players[pi].name+' a atteint l\'arrivée !');
   showWin({emoji:players[pi].emoji,title:players[pi].name+' a gagné !',
-    text:'Il a atteint la case 30 en premier. Revanche ?',onReplay:newGame});
+    text:'La case 30 est atteinte ! Revanche ?',onReplay:newGame});
 }
 
 $$('#modes .pill').forEach(function(p){

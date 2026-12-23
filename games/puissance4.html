@@ -62,10 +62,11 @@ var WINDOWS=[];
 })();
 
 var boardEl=$('#board');
-var grid=[],current=1,vsAI=true,aiLevel=1,over=false;
+var grid=[],current=1,vsAI=true,aiLevel=1,over=false,gameId=0;
 var scores={1:0,2:0,D:0};
 
 function newGame(){
+  gameId++;hideWin();
   grid=[];
   for(var r=0;r<ROWS;r++) grid.push(new Array(COLS).fill(0));
   current=1;over=false;
@@ -73,7 +74,8 @@ function newGame(){
   message(vsAI?'À toi de jouer : tu es 🔴.':'À 🔴 de jouer !');
 }
 
-function render(winLine){
+function render(winLine){ keepFocus(boardEl,function(){ draw(winLine); }); }
+function draw(winLine){
   boardEl.innerHTML='';
   for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
     (function(r,c){
@@ -132,7 +134,8 @@ function humanPlay(c){
   current=current===1?2:1;
   if(vsAI&&current===2){
     message('🤖 L\'IA réfléchit...');
-    setTimeout(aiMove,500);
+    var id=gameId;
+    setTimeout(function(){ if(id===gameId) aiMove(); },500);
   }else{
     message('À '+(current===1?'🔴':'🟡')+' de jouer !');
   }
@@ -241,24 +244,21 @@ function heuristic(){
 function endGame(winner,line){
   over=true;
   if(winner===0){
-    scores.D++;
+    scores.D++;updateScores();
     message('Match nul !');
     render();
-    setTimeout(function(){
-      showWin({emoji:'🤝',title:'Match nul !',text:'Le plateau est plein. Revanche ?',onReplay:newGame});
-    },600);
+    showWinLater({emoji:'🤝',title:'Match nul !',text:'Le plateau est plein. Revanche ?',onReplay:newGame},600);
     return;
   }
   scores[winner]++;updateScores();
   render(line);
-  fanfare();confetti();
+  if(vsAI&&winner===2) beep(110,0.6,'sawtooth',0.05);
+  else{ fanfare();confetti(); }
   var name=winner===1?'🔴':(vsAI?'L\'IA 🟡':'🟡');
   message(name+' a aligné 4 jetons !');
-  setTimeout(function(){
-    showWin({emoji:winner===1?'🔴':'🟡',title:name+' a gagné !',
-      text:'Score — 🔴 '+scores[1]+' · Nuls '+scores.D+' · 🟡 '+scores[2],
-      onReplay:newGame});
-  },700);
+  showWinLater({emoji:winner===1?'🔴':'🟡',title:name+' a gagné !',
+    text:'Score — 🔴 '+scores[1]+' · Nuls '+scores.D+' · 🟡 '+scores[2],
+    onReplay:newGame},900);
 }
 
 function updateScores(){
@@ -267,7 +267,6 @@ function updateScores(){
   $('#score2').textContent='🟡 '+scores[2];
 }
 
-function message(t){ $('#message').textContent=t; }
 
 $$('#levels .pill').forEach(function(p){
   p.addEventListener('click',function(){

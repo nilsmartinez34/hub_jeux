@@ -3,513 +3,332 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mini golf 2D — Hub Jeux</title>
+<title>Mini-golf — Hub Jeux</title>
 <link rel="stylesheet" href="../assets/style.css">
 <style>
-  .golf-page .arcade-panel{max-width:1000px}
-  .golf-page #game{display:block;width:100%;height:auto;max-height:58dvh;background:#65a30d;border-radius:14px;touch-action:none;cursor:crosshair}
-  .golf-page .arcade-controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px}
-  .golf-page .hole-chip{font-variant-numeric:tabular-nums}
-  .golf-page .score-chip{font-variant-numeric:tabular-nums}
+  .golf-page #game{background:#3f6212}
 </style>
 </head>
 <body class="game-page arcade-page golf-page">
 <header class="topbar">
   <a class="btn btn-ghost" href="../index.html">← Accueil</a>
-  <h1>Mini golf 2D — 9 trous</h1>
+  <h1>⛳ Mini-golf — 9 trous</h1>
   <span class="spacer"></span>
 </header>
 <main class="wrap">
   <div class="statusbar">
-    <span class="chip hole-chip" id="hole">Trou 1/9</span>
+    <span class="chip" id="hole">Trou 1/9</span>
     <span class="chip" id="strokes">Coups : 0</span>
-    <span class="chip score-chip" id="total">Total : 0</span>
+    <span class="chip" id="total">Total : 0</span>
     <span class="chip" id="best">Record : —</span>
   </div>
   <section class="panel arcade-panel">
-    <canvas id="game" width="900" height="540" aria-label="Parcours de mini golf vu de dessus"></canvas>
+    <canvas id="game" width="900" height="540" role="img" aria-label="Parcours de mini-golf vu de dessus"></canvas>
     <div class="arcade-controls">
-      <button class="btn btn-primary btn-big" id="hitBtn" type="button">Frapper la bille</button>
-      <button class="btn btn-ghost" id="resetBallBtn" type="button">Replacer la bille</button>
-      <button class="btn btn-ghost" id="restartBtn" type="button">Recommencer</button>
+      <button class="btn btn-primary btn-big" id="hitBtn" type="button">Frapper la balle</button>
+      <button class="btn btn-ghost" id="resetBallBtn" type="button">Retour au départ (+1)</button>
+      <button class="btn btn-ghost" id="restartBtn" type="button">Recommencer le parcours</button>
     </div>
   </section>
-  <p class="message" id="message" aria-live="polite">Clique sur le parcours pour viser, puis relâche pour frapper.</p>
-  <p class="hint">9 trous du plus facile au plus dur : entrée, dogleg, eau, pont, bunker, slalom, anneau, labyrinthe, défi final. Plus tu t'éloignes de la bille, plus le coup est puissant. Évite l'eau, traverse les ponts, traverse les bunkers de sable. Au clavier : flèches pour viser, Espace pour frapper.</p>
+  <p class="message" id="message" aria-live="polite"></p>
+  <p class="hint">Appuie sur le terrain dans la direction voulue, éloigne-toi de la balle pour frapper plus fort, puis relâche. Reviens sur la balle pour annuler. Dans l'eau : +1 coup et la balle revient d'où elle est partie. 10 coups maximum par trou. Clavier : ← → viser, ↑ ↓ puissance, Espace frapper.</p>
 </main>
 <script src="../assets/common.js"></script>
+<script src="../assets/golf-engine.js"></script>
 <script>
 (function(){
   'use strict';
-  var canvas=$('#game'),ctx=canvas.getContext('2d');
-  var W=900,H=540;
-
-  /* ===== Murs de bordure (communs à tous les trous) ===== */
-  function borderWalls(){
-    return [
-      {x:25,y:25,w:850,h:20},
-      {x:25,y:495,w:850,h:20},
-      {x:25,y:25,w:20,h:490},
-      {x:855,y:25,w:20,h:490}
-    ];
-  }
-
-  /* ===== Définition des 9 trous (du plus facile au plus dur) ===== */
-  var HOLES=[
-    { /* Trou 1 — Entrée (Par 2) : tir droit, aucun obstacle */
-      name:'Entrée', par:2,
-      start:{x:100,y:270}, hole:{x:800,y:270},
-      walls:[], water:[], sand:[]
-    },
-    { /* Trou 2 — Dogleg (Par 3) : mur vertical, il faut passer en dessous */
-      name:'Dogleg', par:3,
-      start:{x:100,y:100}, hole:{x:800,y:440},
-      walls:[{x:400,y:25,w:28,h:320}],
-      water:[], sand:[]
-    },
-    { /* Trou 3 — Obstacle eau (Par 3) : plans d'eau au milieu, contourner */
-      name:'Obstacle eau', par:3,
-      start:{x:100,y:270}, hole:{x:800,y:270},
-      walls:[],
-      water:[{x:350,y:120,w:200,h:300}],
-      sand:[]
-    },
-    { /* Trou 4 — Pont (Par 4) : large plan d'eau avec un étroit pont central */
-      name:'Pont', par:4,
-      start:{x:100,y:270}, hole:{x:800,y:270},
-      walls:[],
-      water:[
-        {x:300,y:25,w:300,h:200},
-        {x:300,y:315,w:300,h:200}
-      ],
-      sand:[]
-    },
-    { /* Trou 5 — Bunker (Par 3) : sable qui ralentit la bille */
-      name:'Bunker', par:3,
-      start:{x:100,y:270}, hole:{x:800,y:270},
-      walls:[], water:[],
-      sand:[{x:400,y:170,w:160,h:200}]
-    },
-    { /* Trou 6 — Slalom (Par 4) : murs verticaux alternés */
-      name:'Slalom', par:4,
-      start:{x:100,y:270}, hole:{x:800,y:270},
-      walls:[
-        {x:250,y:25,w:28,h:350},
-        {x:450,y:165,w:28,h:350},
-        {x:650,y:25,w:28,h:350}
-      ],
-      water:[], sand:[]
-    },
-    { /* Trou 7 — Anneau (Par 3) : trou entouré d'un mur avec une seule ouverture */
-      name:'Anneau', par:3,
-      start:{x:100,y:270}, hole:{x:700,y:270},
-      walls:[
-        {x:620,y:190,w:160,h:20},
-        {x:620,y:330,w:160,h:20},
-        {x:760,y:190,w:20,h:160},
-        {x:620,y:190,w:20,h:50},
-        {x:620,y:300,w:20,h:50}
-      ],
-      water:[], sand:[]
-    },
-    { /* Trou 8 — Labyrinthe (Par 5) : parcours en serpentin */
-      name:'Labyrinthe', par:5,
-      start:{x:100,y:270}, hole:{x:800,y:270},
-      walls:[
-        {x:200,y:25,w:28,h:300},
-        {x:200,y:325,w:200,h:28},
-        {x:400,y:165,w:28,h:350},
-        {x:600,y:25,w:28,h:300},
-        {x:600,y:325,w:200,h:28}
-      ],
-      water:[], sand:[]
-    },
-    { /* Trou 9 — Défi final (Par 5) : eau + pont + bunker + mur */
-      name:'Défi final', par:5,
-      start:{x:100,y:270}, hole:{x:800,y:270},
-      walls:[{x:700,y:25,w:28,h:250}],
-      water:[
-        {x:250,y:25,w:150,h:200},
-        {x:250,y:315,w:150,h:200}
-      ],
-      sand:[{x:550,y:180,w:120,h:180}]
-    }
-  ];
+  var G=GolfEngine,HOLES=G.HOLES,W=900,H=540;
+  var canvas=$('#game'),ctx=fitCanvas(canvas,W,H);
+  var STEP=1/240,MAX_STROKES=10,FULL_POWER_AT=330,BEST_KEY='hub-golf-best-9';
   var TOTAL_PAR=HOLES.reduce(function(a,h){return a+h.par;},0);
 
-  /* ===== État du jeu ===== */
-  var currentHole=0;
-  var strokes=0;
-  var holeScores=[];
-  var ball={x:0,y:0,vx:0,vy:0,r:10};
-  var holed=false,over=false,aiming=false;
-  var aimAngle=0,aimPower=360,lastTime=0;
-  var best=null;
-  try{var saved=localStorage.getItem('hub-golf-best-9');if(saved) best=parseInt(saved,10);}catch(e){}
+  var current=0,strokes=0,scores=[],s=null,from=null;
+  var phase='aim';            /* aim → roll → aim ; sink ; splash ; done */
+  var aimAngle=0,power=0.5,aiming=false,cancelAim=false;
+  var fx=0,clock=0,carry=0,lastTime=0,best=loadNumber(BEST_KEY);
 
-  function currentHoleData(){return HOLES[currentHole];}
-  function allWalls(){return borderWalls().concat(currentHoleData().walls);}
-  function totalScore(){
-    return holeScores.reduce(function(a,b){return a+(b||0);},0);
-  }
-
-  function message(text){$('#message').textContent=text;}
+  function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+  function total(){ return scores.reduce(function(a,b){return a+(b||0);},0); }
+  function plural(n){ return n+(n>1?' coups':' coup'); }
 
   function updateStatus(){
-    var h=currentHoleData();
-    $('#hole').textContent='Trou '+(currentHole+1)+'/9 : '+h.name+' (Par '+h.par+')';
+    var h=HOLES[current],played=scores.filter(function(x){return x;}).length;
+    var par=HOLES.slice(0,played).reduce(function(a,x){return a+x.par;},0),diff=total()-par;
+    $('#hole').textContent='Trou '+(current+1)+'/9 : '+h.name+' (par '+h.par+')';
     $('#strokes').textContent='Coups : '+strokes;
-    $('#total').textContent='Total : '+totalScore()+' (Par '+TOTAL_PAR+')';
-    $('#best').textContent='Record : '+(best===null?'—':best+' coups');
+    $('#total').textContent='Total : '+total()+(played?' ('+(diff>0?'+':'')+(diff===0?'par':diff)+')':'');
+    $('#best').textContent='Record : '+(best===null?'—':plural(best));
+    $('#hitBtn').disabled=$('#resetBallBtn').disabled=phase!=='aim';
+  }
+  function aimAtHole(){
+    var h=s.h.hole;aimAngle=Math.atan2(h.y-s.y,h.x-s.x);
   }
 
-  function stopped(){return Math.abs(ball.vx)<4&&Math.abs(ball.vy)<4;}
-
-  /* ===== Chargement d'un trou ===== */
-  function loadHole(index){
-    currentHole=index;
-    strokes=0;
-    holed=false;
-    over=false;
-    holeScores[index]=undefined;
-    var h=currentHoleData();
-    ball.x=h.start.x;ball.y=h.start.y;ball.vx=0;ball.vy=0;
-    aimAngle=Math.atan2(h.hole.y-ball.y,h.hole.x-ball.x);
-    aimPower=360;
-    hideModal();
-    updateStatus();
-    message('Trou '+(index+1)+' : '+h.name+' — Par '+h.par+'. À toi de jouer !');
+  /* ===== Déroulement ===== */
+  function loadHole(i){
+    hideWin();
+    current=i;strokes=0;scores.length=i;phase='aim';aiming=false;fx=0;carry=0;
+    s=G.makeState(HOLES[i]);
+    aimAtHole();updateStatus();
+    message('Trou '+(i+1)+' — '+HOLES[i].name+' (par '+HOLES[i].par+'). '+HOLES[i].tip);
   }
-
-  /* ===== Replacer la bille au départ ===== */
-  function resetBall(penalty){
-    if(holed||over) return;
-    var h=currentHoleData();
-    ball.x=h.start.x;ball.y=h.start.y;ball.vx=0;ball.vy=0;
-    if(penalty){strokes++;updateStatus();}
-    aimAngle=Math.atan2(h.hole.y-ball.y,h.hole.x-ball.x);
-    aimPower=360;
-  }
-
-  /* ===== Tir ===== */
+  function restart(){ scores=[];loadHole(0); }
   function shoot(){
-    if(over||holed) return;
-    if(!stopped()){message('Attends que la bille s\'immobilise.');return;}
-    var length=Math.sqrt(Math.pow(ball.x-aimX(),2)+Math.pow(ball.y-aimY(),2));
-    if(length<12){message('Choisis une direction sur le parcours.');return;}
-    ball.vx=Math.cos(aimAngle)*aimPower;
-    ball.vy=Math.sin(aimAngle)*aimPower;
-    strokes++;updateStatus();beep(180,0.07,'triangle',0.04);
-    message('Coup '+strokes+' !');
+    if(phase!=='aim') return;
+    from={x:s.x,y:s.y};
+    G.shoot(s,aimAngle,power);
+    strokes++;phase='roll';aiming=false;
+    beep(200+power*160,0.07,'triangle',0.06);
+    updateStatus();message(plural(strokes)+'…');
   }
-
-  function aimX(){return ball.x+Math.cos(aimAngle)*100;}
-  function aimY(){return ball.y+Math.sin(aimAngle)*100;}
-
-  /* ===== Collision bille / rectangle ===== */
-  function circleRect(collision){
-    var nearestX=Math.max(collision.x,Math.min(ball.x,collision.x+collision.w));
-    var nearestY=Math.max(collision.y,Math.min(ball.y,collision.y+collision.h));
-    var dx=ball.x-nearestX,dy=ball.y-nearestY;
-    var distance=Math.sqrt(dx*dx+dy*dy);
-    if(distance>=ball.r) return false;
-    if(distance===0){
-      var left=Math.abs(ball.x-collision.x),right=Math.abs(collision.x+collision.w-ball.x);
-      var top=Math.abs(ball.y-collision.y),bottom=Math.abs(collision.y+collision.h-ball.y);
-      var side=Math.min(left,right,top,bottom);
-      if(side===left){dx=-1;dy=0;distance=1;}
-      else if(side===right){dx=1;dy=0;distance=1;}
-      else if(side===top){dx=0;dy=-1;distance=1;}
-      else{dx=0;dy=1;distance=1;}
-    }else{dx/=distance;dy/=distance;}
-    var overlap=ball.r-distance;
-    ball.x+=dx*overlap;ball.y+=dy*overlap;
-    var dot=ball.vx*dx+ball.vy*dy;
-    if(dot<0){ball.vx-=1.72*dot*dx;ball.vy-=1.72*dot*dy;}
-    ball.vx*=0.82;ball.vy*=0.82;
-    beep(130,0.035,'square',0.018);
-    return true;
+  function ballStopped(){
+    if(strokes>=MAX_STROKES){giveUp();return;}
+    phase='aim';aimAtHole();updateStatus();
+    message('Coup '+(strokes+1)+' : à toi !');
   }
-
-  /* ===== Détection eau / sable (intersection cercle-rectangle) ===== */
-  function circleInRects(rects){
-    for(var i=0;i<rects.length;i++){
-      var r=rects[i];
-      var nx=Math.max(r.x,Math.min(ball.x,r.x+r.w));
-      var ny=Math.max(r.y,Math.min(ball.y,r.y+r.h));
-      var dx=ball.x-nx,dy=ball.y-ny;
-      if(dx*dx+dy*dy<ball.r*ball.r) return true;
-    }
-    return false;
+  function placeBall(pos){
+    var t=s.t;s=G.makeState(HOLES[current],pos);s.t=t;
   }
-  function inWater(){return circleInRects(currentHoleData().water);}
-  function inSand(){return circleInRects(currentHoleData().sand);}
-
-  /* ===== Mise à jour physique ===== */
-  function update(dt){
-    if(holed||over||stopped()) return;
-
-    ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
-    var friction=Math.pow(0.986,dt*60);
-    ball.vx*=friction;ball.vy*=friction;
-    if(inSand()){ball.vx*=Math.pow(0.90,dt*60);ball.vy*=Math.pow(0.90,dt*60);}
-    if(Math.abs(ball.vx)<3)ball.vx=0;
-    if(Math.abs(ball.vy)<3)ball.vy=0;
-
-    var ws=allWalls();
-    for(var i=0;i<ws.length;i++) circleRect(ws[i]);
-
-    /* Hors du canvas */
-    if(ball.x<-20||ball.x>W+20||ball.y<-20||ball.y>H+20){
-      resetBall(true);
-      message('Bille hors du parcours ! Replacée (+1 coup).');
+  function splashEnd(){
+    strokes=Math.min(MAX_STROKES,strokes+1);
+    placeBall(from);
+    if(strokes>=MAX_STROKES){giveUp();return;}
+    phase='aim';aimAtHole();updateStatus();
+    message('À l\'eau ! La balle revient où elle était (+1 coup).');
+  }
+  function backToStart(){
+    if(phase!=='aim') return;
+    strokes++;placeBall(null);
+    if(strokes>=MAX_STROKES){giveUp();return;}
+    aimAtHole();updateStatus();message('Balle replacée au départ (+1 coup).');
+  }
+  function giveUp(){
+    strokes=MAX_STROKES;finish('10 coups, c\'est le maximum : on passe à la suite !','🙈');
+  }
+  function holed(){
+    var d=strokes-HOLES[current].par;
+    var word=strokes===1?'Trou en un !':d<=-2?'Eagle !':d===-1?'Birdie !':d===0?'Dans le par !':d===1?'Bogey':'+'+d;
+    if(d<=0){fanfare();confetti();}else beep(660,0.15,'triangle',0.05);
+    finish(word+' '+plural(strokes)+' pour un par '+HOLES[current].par+'.','⛳');
+  }
+  function finish(text,emoji){
+    phase='done';scores[current]=strokes;updateStatus();message(text);
+    if(current<HOLES.length-1){
+      showWinLater({emoji:emoji,title:'Trou '+(current+1)+' terminé',text:text,buttons:[
+        {label:'Trou suivant →',primary:true,action:function(){loadHole(current+1);}},
+        {label:'Rejouer ce trou',action:function(){loadHole(current);}}
+      ]},500);
       return;
     }
-
-    /* Eau : pénalité */
-    if(inWater()){
-      resetBall(true);
-      message('À l\'eau ! Bille replacée au départ (+1 coup).');
-      beep(120,0.15,'sawtooth',0.05);
-      return;
-    }
-
-    /* Trou */
-    var h=currentHoleData();
-    var dx=h.hole.x-ball.x,dy=h.hole.y-ball.y;
-    var dist=Math.sqrt(dx*dx+dy*dy);
-    var speed=Math.sqrt(ball.vx*ball.vx+ball.vy*ball.vy);
-    if(dist<h.hole.r&&speed<430) finishHole();
-  }
-
-  /* ===== Trou terminé ===== */
-  function finishHole(){
-    if(holed) return;
-    holed=true;over=true;
-    ball.vx=0;ball.vy=0;
-    holeScores[currentHole]=strokes;
+    var sum=total(),record=best===null||sum<best,old=best;
+    if(record){best=sum;saveNumber(BEST_KEY,best);}
     updateStatus();
-    fanfare();confetti();
-
-    var h=currentHoleData();
-    var diff=strokes-h.par;
-    var resultText;
-    if(diff<=-2) resultText='Aigle !';
-    else if(diff===-1) resultText='Birdie !';
-    else if(diff===0) resultText='Par !';
-    else if(diff===1) resultText='Bogi';
-    else resultText='+'+diff;
-    var coupWord=strokes>1?'coups':'coup';
-
-    if(currentHole<HOLES.length-1){
-      showModal(
-        'Trou '+(currentHole+1)+' terminé !',
-        resultText+' — Tu as fait '+strokes+' '+coupWord+' (par '+h.par+').',
-        [
-          {label:'Trou suivant →',primary:true,action:function(){loadHole(currentHole+1);}},
-          {label:'Rejouer ce trou',primary:false,action:function(){loadHole(currentHole);}}
-        ]
-      );
-    }else{
-      var total=totalScore();
-      var isBest=best===null||total<best;
-      if(isBest){
-        best=total;
-        try{localStorage.setItem('hub-golf-best-9',String(best));}catch(e){}
-      }
-      updateStatus();
-      showModal(
-        'Parcours terminé ! 🏆',
-        'Score total : '+total+' coups (par '+TOTAL_PAR+').'+(isBest?' Nouveau record !':' Record : '+best+' coups.'),
-        [
-          {label:'Rejouer',primary:true,action:restartGame}
-        ]
-      );
-    }
+    showWinLater({emoji:'🏆',title:record&&old!==null?'Nouveau record !':'Parcours terminé !',
+      text:'Total : '+plural(sum)+' pour un par '+TOTAL_PAR+'.'+(record?'':' Record : '+plural(best)+'.'),
+      content:scorecard(),onReplay:restart},500);
   }
-
-  /* ===== Fenêtre modale personnalisée ===== */
-  function showModal(title,text,buttons){
-    hideModal();
-    var back=document.createElement('div');
-    back.className='modal-backdrop';
-    back.id='golf-modal';
-    var modal=document.createElement('div');
-    modal.className='modal';
-    modal.setAttribute('role','dialog');
-    modal.setAttribute('aria-modal','true');
-
-    var emoji=document.createElement('div');
-    emoji.className='modal-emoji';
-    emoji.textContent='⛳';
-
-    var h2=document.createElement('h2');
-    h2.textContent=title;
-
-    var p=document.createElement('p');
-    p.textContent=text;
-
-    var row=document.createElement('div');
-    row.className='row';
-
-    buttons.forEach(function(b){
-      var btn=document.createElement('button');
-      btn.type='button';
-      btn.className='btn '+(b.primary?'btn-primary':'btn-ghost')+' btn-big';
-      btn.textContent=b.label;
-      btn.addEventListener('click',function(){hideModal();b.action();});
-      row.appendChild(btn);
-    });
-
-    modal.appendChild(emoji);
-    modal.appendChild(h2);
-    modal.appendChild(p);
-    modal.appendChild(row);
-    back.appendChild(modal);
-    document.body.appendChild(back);
-  }
-
-  function hideModal(){
-    var m=document.getElementById('golf-modal');
-    if(m) m.remove();
+  function scorecard(){
+    var box=document.createElement('div');box.className='scorecard-scroll';
+    function row(label,cells){ return '<tr><th scope="row">'+label+'</th>'+cells.map(function(c){return '<td>'+c+'</td>';}).join('')+'</tr>'; }
+    box.innerHTML='<table class="scorecard">'+
+      row('Trou',HOLES.map(function(h,i){return i+1;}))+
+      row('Par',HOLES.map(function(h){return h.par;}))+
+      row('Toi',scores.map(function(x,i){return x<HOLES[i].par?'<strong>'+x+'</strong>':x;}))+'</table>';
+    return box;
   }
 
   /* ===== Dessin ===== */
-  function draw(){
-    var h=currentHoleData();
-
-    /* Herbe */
-    ctx.fillStyle='#65a30d';ctx.fillRect(0,0,W,H);
-    ctx.fillStyle='#84cc16';ctx.fillRect(45,45,810,450);
-    ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=2;
-    for(var x=60;x<850;x+=45){ctx.beginPath();ctx.moveTo(x,45);ctx.lineTo(x,495);ctx.stroke();}
-
-    /* Eau */
-    h.water.forEach(function(w){
-      ctx.fillStyle='#0ea5e9';
-      ctx.fillRect(w.x,w.y,w.w,w.h);
-      ctx.fillStyle='rgba(255,255,255,.35)';
-      for(var i=0;i<4;i++){
-        var wy=w.y+20+i*40;
-        if(wy<w.y+w.h-10) ctx.fillRect(w.x+10,wy,w.w-20,3);
-      }
-    });
-
-    /* Sable */
-    h.sand.forEach(function(s){
-      ctx.fillStyle='#fde68a';
-      ctx.fillRect(s.x,s.y,s.w,s.h);
-      ctx.fillStyle='#fcd34d';
-      for(var i=0;i<10;i++){
-        var sx=s.x+10+((i*37)%Math.max(1,s.w-20));
-        var sy=s.y+10+((i*53)%Math.max(1,s.h-20));
-        ctx.beginPath();ctx.arc(sx,sy,3,0,Math.PI*2);ctx.fill();
-      }
-    });
-
-    /* Murs */
-    allWalls().forEach(function(w){
-      ctx.fillStyle='#92400e';ctx.fillRect(w.x,w.y,w.w,w.h);
-      ctx.fillStyle='#d6a85f';
-      ctx.fillRect(w.x+3,w.y+3,Math.max(0,w.w-6),Math.max(0,Math.min(7,w.h-6)));
-    });
-
-    /* Trou + drapeau */
-    ctx.fillStyle='#166534';ctx.beginPath();ctx.arc(h.hole.x,h.hole.y,h.hole.r+5,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#052e16';ctx.beginPath();ctx.arc(h.hole.x,h.hole.y,h.hole.r,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle='#f8fafc';ctx.lineWidth=4;
-    ctx.beginPath();ctx.moveTo(h.hole.x,h.hole.y-5);ctx.lineTo(h.hole.x,h.hole.y-65);ctx.stroke();
-    ctx.fillStyle='#facc15';
-    ctx.beginPath();ctx.moveTo(h.hole.x,h.hole.y-65);ctx.lineTo(h.hole.x+42,h.hole.y-52);ctx.lineTo(h.hole.x,h.hole.y-39);ctx.fill();
-
-    /* Viser */
-    if(!holed&&!over&&stopped()) drawAim();
-
-    /* Bille */
-    ctx.fillStyle='#fff';ctx.strokeStyle='#1f2937';ctx.lineWidth=3;
-    ctx.beginPath();ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);ctx.fill();ctx.stroke();
-    ctx.fillStyle='rgba(255,255,255,.65)';
-    ctx.beginPath();ctx.arc(ball.x-3,ball.y-3,3,0,Math.PI*2);ctx.fill();
+  function roundRect(x,y,w,h,r){
+    ctx.beginPath();ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
   }
-
+  function drawGround(h){
+    var F=G.FIELD,i;
+    ctx.fillStyle='#3f6212';ctx.fillRect(0,0,W,H);
+    for(i=0;i<9;i++){ctx.fillStyle=i%2?'#7cc51d':'#86d124';ctx.fillRect(F.x+i*90,F.y,90,F.h);}
+    h.sand.forEach(function(r){
+      ctx.fillStyle='#d9b45b';roundRect(r.x,r.y,r.w,r.h,22);ctx.fill();
+      ctx.fillStyle='#f6dd93';roundRect(r.x+4,r.y+5,r.w-8,r.h-8,19);ctx.fill();
+      ctx.fillStyle='rgba(180,130,40,.35)';
+      for(i=0;i<r.w*r.h/900;i++){ctx.fillRect(r.x+14+(i*67)%(r.w-28),r.y+14+(i*41)%(r.h-28),3,2);}
+    });
+    h.water.forEach(function(r){
+      ctx.fillStyle='#0369a1';ctx.fillRect(r.x,r.y,r.w,r.h);
+      ctx.fillStyle='#0ea5e9';ctx.fillRect(r.x,r.y+6,r.w,r.h-6);
+      ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();
+      ctx.strokeStyle='rgba(255,255,255,.4)';ctx.lineWidth=2.5;
+      for(var y=r.y+24;y<r.y+r.h;y+=34){
+        ctx.beginPath();
+        for(var x=0;x<=r.w;x+=12){ctx.lineTo(r.x+x,y+Math.sin(x*0.07+clock*1.6+y)*4);}
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
+  function drawWall(r){
+    ctx.fillStyle='rgba(20,40,0,.28)';ctx.fillRect(r.x+5,r.y+7,r.w,r.h);
+    ctx.fillStyle='#92400e';ctx.fillRect(r.x,r.y,r.w,r.h);
+    ctx.fillStyle='#c98a4b';ctx.fillRect(r.x+3,r.y+3,r.w-6,r.h-6);
+    ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(r.x+3,r.y+3,r.w-6,4);
+  }
+  function drawFrame(){
+    var F=G.FIELD;
+    ctx.fillStyle='rgba(20,40,0,.22)';ctx.fillRect(F.x,F.y,F.w,7);ctx.fillRect(F.x,F.y,7,F.h);
+    ctx.strokeStyle='#92400e';ctx.lineWidth=20;ctx.strokeRect(F.x-10,F.y-10,F.w+20,F.h+20);
+    ctx.strokeStyle='#c98a4b';ctx.lineWidth=12;ctx.strokeRect(F.x-10,F.y-10,F.w+20,F.h+20);
+  }
+  function drawCup(h){
+    ctx.fillStyle='rgba(255,255,255,.55)';ctx.beginPath();ctx.arc(h.x,h.y,G.CUP_R+3,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#052e16';ctx.beginPath();ctx.arc(h.x,h.y,G.CUP_R,0,Math.PI*2);ctx.fill();
+  }
+  function drawFlag(h){
+    /* Le drapeau s'efface quand la balle passe derrière lui */
+    var near=Math.abs(s.x-h.x-18)<45&&s.y<h.y&&s.y>h.y-85;
+    ctx.globalAlpha=near?0.35:1;
+    ctx.strokeStyle='#f8fafc';ctx.lineWidth=4;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(h.x,h.y);ctx.lineTo(h.x,h.y-72);ctx.stroke();
+    var w=Math.sin(clock*3)*4;
+    ctx.fillStyle='#ef4444';ctx.beginPath();ctx.moveTo(h.x+2,h.y-72);
+    ctx.quadraticCurveTo(h.x+20,h.y-72+w,h.x+42,h.y-58+w);ctx.quadraticCurveTo(h.x+20,h.y-52-w,h.x+2,h.y-44);ctx.fill();
+    ctx.globalAlpha=1;
+  }
+  function drawMill(m){
+    var a=G.millAngle(m,s.t);
+    ctx.lineCap='round';
+    [['rgba(20,40,0,.25)',5],['#f8fafc',0]].forEach(function(p){
+      ctx.strokeStyle=p[0];ctx.lineWidth=12;
+      for(var k=0;k<2;k++){
+        var x=Math.cos(a+k*Math.PI/2)*m.len,y=Math.sin(a+k*Math.PI/2)*m.len;
+        ctx.beginPath();ctx.moveTo(m.x-x+p[1],m.y-y+p[1]);ctx.lineTo(m.x+x+p[1],m.y+y+p[1]);ctx.stroke();
+      }
+    });
+    ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(m.x,m.y,15,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(m.x,m.y,5,0,Math.PI*2);ctx.fill();
+  }
   function drawAim(){
-    var length=35+aimPower/3;
-    var ex=ball.x+Math.cos(aimAngle)*length,ey=ball.y+Math.sin(aimAngle)*length;
-    ctx.save();
-    ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=4;ctx.setLineDash([8,8]);
-    ctx.beginPath();ctx.moveTo(ball.x,ball.y);ctx.lineTo(ex,ey);ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ex,ey,7,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#312e81';ctx.font='bold 16px Trebuchet MS';ctx.textAlign='center';
-    ctx.fillText('Puissance '+Math.round(aimPower),ball.x,Math.max(75,ball.y-28));
-    ctx.restore();
+    var hue=120-power*120,len=38+power*120,c=Math.cos(aimAngle),q=Math.sin(aimAngle);
+    /* Début de la trajectoire, premier rebond compris */
+    var ghost=G.makeState(s.h,{x:s.x,y:s.y}),i;ghost.t=s.t;
+    ghost.h={hole:s.h.hole,walls:s.h.walls,water:[],sand:s.h.sand};
+    G.shoot(ghost,aimAngle,power);
+    ctx.fillStyle='rgba(255,255,255,.85)';
+    for(i=1;i<=110&&ghost.moving&&!ghost.event;i++){
+      G.step(ghost,1/120);
+      if(i%6===0){ctx.beginPath();ctx.arc(ghost.x,ghost.y,3.2-i*0.018,0,Math.PI*2);ctx.fill();}
+    }
+    ctx.strokeStyle='#1f2937';ctx.lineWidth=11;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(s.x+c*16,s.y+q*16);ctx.lineTo(s.x+c*len,s.y+q*len);ctx.stroke();
+    ctx.strokeStyle='hsl('+hue+',90%,50%)';ctx.lineWidth=7;ctx.stroke();
+    ctx.fillStyle='hsl('+hue+',90%,50%)';ctx.strokeStyle='#1f2937';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(s.x+c*(len+17),s.y+q*(len+17));
+    ctx.lineTo(s.x+c*len-q*11,s.y+q*len+c*11);ctx.lineTo(s.x+c*len+q*11,s.y+q*len-c*11);ctx.closePath();ctx.fill();ctx.stroke();
+    var ty=s.y>95?s.y-26:s.y+38,label=cancelAim?'Annuler':Math.round(power*100)+' %';
+    ctx.font='bold 19px "Trebuchet MS",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.lineWidth=5;ctx.strokeStyle='#1f2937';ctx.lineJoin='round';ctx.strokeText(label,s.x,ty);
+    ctx.fillStyle='#fff';ctx.fillText(label,s.x,ty);
+  }
+  function drawBall(){
+    var r=G.BALL_R,x=s.x,y=s.y;
+    if(phase==='done'&&s.event==='hole') return;
+    if(phase==='sink'){
+      var k=clamp(1-fx/0.35,0,1);
+      x+=(s.h.hole.x-x)*(1-k);y+=(s.h.hole.y-y)*(1-k);r*=0.35+0.65*k;
+    }else if(phase==='splash'){
+      var t=1-fx/0.8;
+      ctx.lineWidth=3;
+      [0,0.25].forEach(function(d){
+        if(t<d) return;
+        ctx.strokeStyle='rgba(255,255,255,'+(1-t)+')';ctx.beginPath();ctx.arc(x,y,8+(t-d)*46,0,Math.PI*2);ctx.stroke();
+      });
+      return;
+    }
+    ctx.fillStyle='rgba(20,40,0,.3)';ctx.beginPath();ctx.ellipse(x+3,y+5,r,r*0.8,0,0,Math.PI*2);ctx.fill();
+    var g=ctx.createRadialGradient(x-r*0.35,y-r*0.4,1,x,y,r);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#cbd5e1');
+    ctx.fillStyle=g;ctx.strokeStyle='#475569';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+  }
+  function draw(){
+    var h=s.h;
+    drawGround(h);drawFrame();
+    h.walls.forEach(drawWall);
+    drawCup(h.hole);
+    if(phase==='aim') drawAim();
+    drawBall();
+    if(h.mill) drawMill(h.mill);
+    drawFlag(h.hole);
   }
 
-  /* ===== Boucle de jeu ===== */
+  /* ===== Boucle ===== */
+  function update(dt){
+    clock+=dt;
+    if(phase==='sink'||phase==='splash'){
+      fx-=dt;
+      if(fx<=0){ if(phase==='sink') holed(); else splashEnd(); }
+      return;
+    }
+    if(phase==='done') return;
+    carry+=dt;
+    var knock=0;
+    while(carry>=STEP){
+      G.step(s,STEP);carry-=STEP;knock=Math.max(knock,s.hit);
+      if(s.event) break;
+    }
+    if(knock>25) beep(150+Math.min(250,knock*0.4),0.04,'square',Math.min(0.03,knock*0.0001));
+    if(s.event==='hole'){phase='sink';fx=0.35;aiming=false;beep(330,0.1,'triangle',0.05);updateStatus();}
+    else if(s.event==='water'){
+      /* Poussée à l'eau par le moulin sans tir : on repart du départ du trou */
+      if(phase==='aim') from={x:s.h.start.x,y:s.h.start.y};
+      phase='splash';fx=0.8;aiming=false;beep(120,0.25,'sawtooth',0.04);updateStatus();
+    }
+    else if(phase==='roll'&&!s.moving) ballStopped();
+  }
   function loop(time){
     requestAnimationFrame(loop);
-    var dt=lastTime?Math.min((time-lastTime)/1000,0.032):0.016;
-    lastTime=time;
-    update(dt);
-    draw();
+    var dt=lastTime?Math.min((time-lastTime)/1000,0.05):0.016;lastTime=time;
+    update(dt);draw();
   }
 
-  /* ===== Contrôles tactile / souris ===== */
+  /* ===== Souris et doigt ===== */
   function setAim(e){
-    var rect=canvas.getBoundingClientRect();
-    var x=(e.clientX-rect.left)*(W/rect.width);
-    var y=(e.clientY-rect.top)*(H/rect.height);
-    var dx=x-ball.x,dy=y-ball.y,dist=Math.sqrt(dx*dx+dy*dy);
-    if(dist>12){
-      aimAngle=Math.atan2(dy,dx);
-      aimPower=Math.max(90,Math.min(650,dist*1.05));
-    }
+    var p=canvasPoint(canvas,e,W,H),dx=p.x-s.x,dy=p.y-s.y,d=Math.sqrt(dx*dx+dy*dy);
+    cancelAim=d<24;
+    if(cancelAim) return;
+    aimAngle=Math.atan2(dy,dx);power=clamp((d-24)/(FULL_POWER_AT-24),0.02,1);
   }
-
   canvas.addEventListener('pointerdown',function(e){
+    if(phase!=='aim') return;
     e.preventDefault();aiming=true;setAim(e);
-    canvas.setPointerCapture(e.pointerId);
+    try{canvas.setPointerCapture(e.pointerId);}catch(err){}
   });
-  canvas.addEventListener('pointermove',function(e){if(aiming)setAim(e);});
+  canvas.addEventListener('pointermove',function(e){ if(aiming) setAim(e); });
   canvas.addEventListener('pointerup',function(e){
-    if(!aiming)return;
-    aiming=false;setAim(e);shoot();
+    if(!aiming) return;
+    setAim(e);aiming=false;
+    if(cancelAim){cancelAim=false;message('Tir annulé. Vise à nouveau !');return;}
+    shoot();
   });
-  canvas.addEventListener('pointercancel',function(){aiming=false;});
+  canvas.addEventListener('pointercancel',function(){ aiming=false;cancelAim=false; });
 
-  /* ===== Contrôles boutons ===== */
+  /* ===== Boutons et clavier ===== */
   $('#hitBtn').addEventListener('click',shoot);
-  $('#resetBallBtn').addEventListener('click',function(){
-    resetBall(true);
-    message('Bille replacée au départ (+1 coup).');
-  });
+  $('#resetBallBtn').addEventListener('click',backToStart);
   $('#restartBtn').addEventListener('click',function(){
-    if(strokes>0||currentHole>0||totalScore()>0){
-      if(confirm('Recommencer le parcours depuis le trou 1 ?')) restartGame();
-    }else{
-      restartGame();
-    }
+    if((current===0&&strokes===0)||confirm('Recommencer le parcours depuis le trou 1 ?')) restart();
   });
-
-  /* ===== Contrôles clavier ===== */
   document.addEventListener('keydown',function(e){
-    if(e.target&&e.target.tagName==='INPUT')return;
-    if(e.key==='ArrowLeft'){aimAngle-=0.06;e.preventDefault();}
-    else if(e.key==='ArrowRight'){aimAngle+=0.06;e.preventDefault();}
-    else if(e.key==='ArrowUp'){aimPower=Math.min(650,aimPower+25);e.preventDefault();}
-    else if(e.key==='ArrowDown'){aimPower=Math.max(90,aimPower-25);e.preventDefault();}
-    else if(e.key===' '){shoot();e.preventDefault();}
+    if(winOpen()) return;
+    if(e.key===' '||e.key==='Enter'){ if(keyBelongsToControl(e)) return; shoot(); }
+    else if(e.key==='ArrowLeft') aimAngle-=e.shiftKey?0.01:0.04;
+    else if(e.key==='ArrowRight') aimAngle+=e.shiftKey?0.01:0.04;
+    else if(e.key==='ArrowUp') power=clamp(power+0.03,0.02,1);
+    else if(e.key==='ArrowDown') power=clamp(power-0.03,0.02,1);
+    else return;
+    e.preventDefault();
   });
 
-  /* ===== Redémarrage complet ===== */
-  function restartGame(){
-    holeScores=[];
-    loadHole(0);
-  }
-
-  /* ===== Démarrage ===== */
-  loadHole(0);
-  requestAnimationFrame(loop);
+  restart();requestAnimationFrame(loop);
 })();
 </script>
 </body>

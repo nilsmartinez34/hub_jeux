@@ -11,7 +11,7 @@
 <header class="hub-hero">
   <div class="hub-logo">🎮</div>
   <h1>Hub Jeux</h1>
-  <p>20 jeux · un atelier de dessin · tactile &amp; clavier · dès 3 ans</p>
+  <p>21 jeux · un atelier de dessin · tactile &amp; clavier · dès 3 ans</p>
   <div class="hero-actions">
     <button class="btn btn-ghost fullscreen-btn" id="fullscreenBtn" type="button" aria-pressed="false">Plein écran</button>
   </div>
@@ -33,19 +33,19 @@
     </div>
     <div class="hub-grid">
       <a class="game-card" style="--c1:#fbbf24;--c2:#f97316" href="games/couleurs.html">
-        <span class="game-emoji">●</span>
+        <span class="game-emoji">🌈</span>
         <span class="game-name">Les couleurs</span>
         <span class="game-desc">Trouve la couleur demandée.</span>
         <span class="game-play">Jouer →</span>
       </a>
       <a class="game-card" style="--c1:#a78bfa;--c2:#7c3aed" href="games/formes.html">
-        <span class="game-emoji">▲</span>
+        <span class="game-emoji">🔷</span>
         <span class="game-name">Les formes</span>
         <span class="game-desc">Reconnais le rond, le carré et plus.</span>
         <span class="game-play">Jouer →</span>
       </a>
       <a class="game-card" style="--c1:#4ade80;--c2:#16a34a" href="games/comptage.html">
-        <span class="game-emoji">123</span>
+        <span class="game-emoji">🧮</span>
         <span class="game-name">Comptons !</span>
         <span class="game-desc">Compte de 1 à 5 ronds.</span>
         <span class="game-play">Jouer →</span>
@@ -79,7 +79,7 @@
       <a class="game-card" style="--c1:#818cf8;--c2:#4f46e5" href="games/mastermind.html">
         <span class="game-emoji">🔐</span>
         <span class="game-name">Mastermind</span>
-        <span class="game-desc">Cass le code secret coloré en un minimum d'essais.</span>
+        <span class="game-desc">Casse le code secret coloré en un minimum d'essais.</span>
         <span class="game-play">Jouer →</span>
       </a>
       <a class="game-card" style="--c1:#a3a3a3;--c2:#525252" href="games/nim.html">
@@ -145,27 +145,33 @@
         <span class="game-play">Jouer →</span>
       </a>
       <a class="game-card" style="--c1:#38bdf8;--c2:#2563eb" href="games/tir-arc.html">
-        <span class="game-emoji">Arc</span>
+        <span class="game-emoji">🏹</span>
         <span class="game-name">Tir à l'arc</span>
-        <span class="game-desc">Vise une cible qui bouge avec le vent.</span>
+        <span class="game-desc">Bande ton arc et vise juste malgré le vent.</span>
         <span class="game-play">Jouer →</span>
       </a>
       <a class="game-card" style="--c1:#a3e635;--c2:#16a34a" href="games/mini-golf.html">
-        <span class="game-emoji">Golf</span>
-        <span class="game-name">Mini golf 2D</span>
-        <span class="game-desc">Frappe la bille et glisse-la dans le trou.</span>
+        <span class="game-emoji">⛳</span>
+        <span class="game-name">Mini-golf</span>
+        <span class="game-desc">9 trous entre sable, eau et moulin.</span>
         <span class="game-play">Jouer →</span>
       </a>
       <a class="game-card" style="--c1:#f472b6;--c2:#9333ea" href="games/casse-briques.html">
-        <span class="game-emoji">Briques</span>
+        <span class="game-emoji">💥</span>
         <span class="game-name">Casse-briques couleur</span>
-        <span class="game-desc">Change de couleur pour casser les briques.</span>
+        <span class="game-desc">Casse les briques, la bonne couleur rapporte double.</span>
         <span class="game-play">Jouer →</span>
       </a>
       <a class="game-card" style="--c1:#fbbf24;--c2:#ea580c" href="games/bowling.html">
-        <span class="game-emoji">3D</span>
+        <span class="game-emoji">🎳</span>
         <span class="game-name">Bowling 3D</span>
-        <span class="game-desc">Lance la boule et fais tomber les quilles.</span>
+        <span class="game-desc">Vise, dose l'effet et enchaîne les strikes.</span>
+        <span class="game-play">Jouer →</span>
+      </a>
+      <a class="game-card" style="--c1:#34d399;--c2:#047857" href="games/tirs-au-but.html">
+        <span class="game-emoji">⚽</span>
+        <span class="game-name">Tirs au but</span>
+        <span class="game-desc">Dose ta frappe et trompe le gardien.</span>
         <span class="game-play">Jouer →</span>
       </a>
     </div>
@@ -301,7 +307,7 @@ showCategory(savedCategory);
     }
   }
   function tick(){
-    requestAnimationFrame(tick);
+    if(!reducedMotion()) requestAnimationFrame(tick);
     ctx.clearRect(0,0,W,H);
     for(var i=0;i<parts.length;i++){
       var p=parts[i];

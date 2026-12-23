@@ -17,7 +17,7 @@
   .cell.x{background:#fee2e2}
   .cell.o{background:#dbeafe}
   .cell.win{background:#dcfce7;box-shadow:inset 0 0 0 4px #22c55e;animation:pop .3s ease}
-  .cell:disabled{cursor:default}
+  .cell[aria-disabled="true"]{cursor:default}
 </style>
 </head>
 <body class="game-page tictactoe-page">
@@ -52,16 +52,18 @@
 var WIN_LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 var SYMBOL={X:'❌',O:'⭕'};
 var boardEl=$('#board');
-var board=Array(9).fill(''),current='X',vsAI=true,aiLevel=1,over=false;
+var board=Array(9).fill(''),current='X',vsAI=true,aiLevel=1,over=false,gameId=0;
 var scores={X:0,O:0,D:0};
 
 function newGame(){
+  gameId++;hideWin();
   board=Array(9).fill('');current='X';over=false;
   render();
   message(vsAI?'À toi de jouer : tu es ❌.':'À ❌ de jouer !');
 }
 
-function render(){
+function render(){ keepFocus(boardEl,draw); }
+function draw(){
   boardEl.innerHTML='';
   for(var i=0;i<9;i++){
     (function(i){
@@ -69,16 +71,17 @@ function render(){
       b.className='cell';
       if(board[i]==='X'){ b.classList.add('x'); b.textContent=SYMBOL.X; }
       if(board[i]==='O'){ b.classList.add('o'); b.textContent=SYMBOL.O; }
-      if(board[i]||(vsAI&&current==='O'&&!over)) b.disabled=true;
-      b.setAttribute('aria-label','Case '+(i+1));
-      b.addEventListener('click',function(){ play(i); });
+      /* aria-disabled plutôt que disabled : la case garde le focus clavier */
+      if(board[i]||over||(vsAI&&current==='O')) b.setAttribute('aria-disabled','true');
+      b.setAttribute('aria-label','Case '+(i+1)+(board[i]?' : '+(board[i]==='X'?'croix':'rond'):' : vide'));
+      b.addEventListener('click',function(){ if(!(vsAI&&current==='O')) play(i); });
       boardEl.appendChild(b);
     })(i);
   }
 }
 
 function play(i){
-  if(over||board[i]||(vsAI&&current==='O')) return;
+  if(over||board[i]) return;
   board[i]=current;
   beep(current==='X'?520:660,0.08,'triangle',0.05);
   render();
@@ -87,7 +90,8 @@ function play(i){
   render();
   if(vsAI&&current==='O'){
     message('🤖 L\'IA réfléchit...');
-    setTimeout(aiMove,450);
+    var id=gameId;
+    setTimeout(function(){ if(id===gameId) aiMove(); },450);
   }else{
     message('À '+SYMBOL[current]+' de jouer !');
   }
@@ -108,14 +112,13 @@ function checkEnd(){
     if(ln){
       over=true;scores[syms[s]]++;updateScores();
       ln.forEach(function(i){ boardEl.children[i].classList.add('win'); });
-      fanfare();confetti();
+      if(vsAI&&syms[s]==='O') beep(110,0.6,'sawtooth',0.05);
+      else{ fanfare();confetti(); }
       var winnerName=vsAI&&syms[s]==='O'?'L\'IA':(syms[s]==='X'?'❌':'⭕');
       message(winnerName+' a gagné !');
-      setTimeout(function(){
-        showWin({emoji:SYMBOL[syms[s]],title:winnerName+' a gagné !',
-          text:'Score — ❌ '+scores.X+' · Nuls '+scores.D+' · ⭕ '+scores.O,
-          onReplay:newGame});
-      },700);
+      showWinLater({emoji:SYMBOL[syms[s]],title:winnerName+' a gagné !',
+        text:'Score — ❌ '+scores.X+' · Nuls '+scores.D+' · ⭕ '+scores.O,
+        onReplay:newGame},700);
       return true;
     }
   }
@@ -123,10 +126,8 @@ function checkEnd(){
   if(full){
     over=true;scores.D++;updateScores();
     message('Match nul !');
-    setTimeout(function(){
-      showWin({emoji:'🤝',title:'Match nul !',text:'Personne ne gagne cette fois. Revanche ?',
-        onReplay:newGame});
-    },700);
+    showWinLater({emoji:'🤝',title:'Match nul !',text:'Personne ne gagne cette fois. Revanche ?',
+      onReplay:newGame},700);
     return true;
   }
   return false;
@@ -185,7 +186,6 @@ function updateScores(){
   $('#scoreO').textContent='⭕ '+scores.O;
 }
 
-function message(t){ $('#message').textContent=t; }
 
 $$('#levels .pill').forEach(function(p){
   p.addEventListener('click',function(){

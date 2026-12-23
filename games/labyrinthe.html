@@ -16,6 +16,11 @@
   #pad-dots .left{grid-column:1;grid-row:2}
   #pad-dots .down{grid-column:2;grid-row:2}
   #pad-dots .right{grid-column:3;grid-row:2}
+  /* Téléphone couché : les flèches passent à côté du labyrinthe */
+  @media(max-height:480px) and (orientation:landscape){
+    .maze-page .panel{display:flex;align-items:center;justify-content:center;gap:24px}
+    #maze{margin:0}
+  }
 </style>
 </head>
 <body class="game-page maze-page">
@@ -72,8 +77,9 @@ function generateMaze(cols,rows){
 }
 
 function sizeMaze(){
-  var availableW=Math.max(120,Math.min(window.innerWidth-32,760));
-  var availableH=Math.max(140,window.innerHeight-300);
+  var cs=getComputedStyle(mazeEl.parentNode),beside=cs.display==='flex';
+  var availableW=mazeEl.parentNode.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-(beside?190:0);
+  var availableH=Math.max(140,window.innerHeight-(beside?130:300));
   var cellW=Math.floor((availableW-8)/W);
   var cellH=Math.floor((availableH-8)/H);
   var cellPx=Math.max(8,Math.min(34,cellW,cellH));

@@ -18,7 +18,7 @@
   .bs-cell.ship{background:#fde68a}
   .bs-cell.hit{background:#fecaca}
   .bs-cell.miss{background:#e0f2fe}
-  .bs-cell:disabled{cursor:default}
+  .bs-cell[aria-disabled="true"]{cursor:default}
 </style>
 </head>
 <body class="game-page battle-page">
@@ -88,7 +88,7 @@ function placeFleet(){
 }
 
 function newGame(){
-  gameId++;
+  gameId++;hideWin();
   playerShips=placeFleet();
   aiShips=placeFleet();
   playerShots=new Set();aiShots=new Set();
@@ -99,7 +99,8 @@ function newGame(){
   message('À toi de tirer ! Touche une case de la grille de droite.');
 }
 
-function render(){
+function render(){ keepFocus($('#enemyGrid'),draw); }
+function draw(){
   var myGrid=$('#myGrid');
   myGrid.innerHTML='';
   for(var r=0;r<SIZE;r++) for(var c=0;c<SIZE;c++){
@@ -120,8 +121,10 @@ function render(){
       var k=key(r,c);
       if(playerHits.has(k)){ b.classList.add('hit'); b.textContent='💥'; }
       else if(playerShots.has(k)){ b.classList.add('miss'); b.textContent='🌊'; }
-      b.setAttribute('aria-label','Tirer ligne '+(r+1)+' colonne '+(c+1));
-      b.disabled=over||turn!=='player'||playerShots.has(k);
+      else if(over&&aiShips.has(k)){ b.classList.add('ship'); b.textContent='🚢'; }   /* bateaux manqués */
+      b.setAttribute('aria-label','Ligne '+(r+1)+' colonne '+(c+1)+' : '+(playerHits.has(k)?'touché':playerShots.has(k)?'à l\'eau':'tirer'));
+      /* aria-disabled plutôt que disabled : la case garde le focus clavier */
+      if(over||turn!=='player'||playerShots.has(k)) b.setAttribute('aria-disabled','true');
       b.addEventListener('click',function(){ playerShoot(r,c); });
       enemyGrid.appendChild(b);
     })(r,c);
@@ -133,7 +136,6 @@ function updateStatus(){
   $('#theirHits').textContent='Touches ennemies : '+aiHits.size+'/'+TOTAL;
 }
 
-function message(t){ $('#message').textContent=t; }
 
 function playerShoot(r,c){
   if(over||turn!=='player') return;
@@ -142,10 +144,10 @@ function playerShoot(r,c){
   playerShots.add(k);
   if(aiShips.has(k)){
     playerHits.add(k);
-    message('Touchée ! Le tour passe à l\'adversaire.');
+    message('Touché ! 💥 Au tour de l\'ennemi…');
     beep(180,0.15,'sawtooth',0.05);
   }else{
-    message('À l\'eau ! 🌊');
+    message('À l\'eau ! 🌊 Au tour de l\'ennemi…');
     beep(600,0.06,'triangle',0.04);
   }
   render();updateStatus();
@@ -153,7 +155,7 @@ function playerShoot(r,c){
   turn='ai';
   render();
   var id=gameId;
-  setTimeout(function(){if(id===gameId)aiTurn();},700);
+  setTimeout(function(){if(id===gameId)aiTurn();},900);
 }
 
 function aiTurn(){
@@ -164,17 +166,16 @@ function aiTurn(){
   aiShots.add(k);
   if(playerShips.has(k)){
     aiHits.add(k);
-    message('L\'ennemi touche un de tes bateaux ! 💥');
+    message('L\'ennemi touche un de tes bateaux ! 💥 À toi de tirer.');
     beep(180,0.15,'sawtooth',0.05);
   }else{
-    message('L\'ennemi tire à l\'eau. 🌊');
+    message('L\'ennemi tire à l\'eau. 🌊 À toi de tirer !');
     beep(600,0.06,'triangle',0.04);
   }
   render();updateStatus();
   if(aiHits.size===TOTAL){ win('ai'); return; }
   turn='player';
   render();
-  message('À toi de tirer !');
 }
 
 function chooseAiShot(){
@@ -210,7 +211,8 @@ function win(winner){
   }else{
     beep(110,0.6,'sawtooth',0.05);
     message('L\'ennemi a coulé toute ta flotte. Revanche ?');
-    showWin({emoji:'💥',title:'Défaite...',text:'Ta flotte a été coulée. Essaie encore !',onReplay:newGame});
+    /* Un délai pour voir où se cachaient les bateaux ennemis */
+    showWinLater({emoji:'💥',title:'Défaite...',text:'Ta flotte a été coulée. Essaie encore !',onReplay:newGame},2000);
   }
 }
 

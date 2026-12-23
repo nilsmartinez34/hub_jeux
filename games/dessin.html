@@ -23,7 +23,9 @@
   }
   #gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}
   .gal-card{background:#f8fafc;border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center}
-  .gal-card img{width:100%;border-radius:8px;cursor:pointer;background:#fff}
+  .gal-open{border:none;background:none;padding:0;width:100%;border-radius:8px}
+  .gal-open:focus-visible{outline:4px solid #fbbf24;outline-offset:2px}
+  .gal-card img{display:block;width:100%;border-radius:8px;background:#fff}
   .gal-cap{font-size:.85rem;font-weight:700;text-align:center;word-break:break-word}
   .gal-del{min-height:36px;padding:4px 12px;font-size:.9rem}
   .emoji-btn{font-size:1.5rem;min-width:48px;min-height:48px;border-radius:12px;border:3px solid transparent;background:#fff7ed;padding:0}
@@ -40,7 +42,7 @@
   <section class="panel">
     <div class="tool-row" id="tools">
       <button class="tool-btn active" data-tool="brush" title="Pinceau">✏️</button>
-      <button class="tool-btn" data-tool="paint" title="Pot de peinture : remplir une zone" aria-label="Pot de peinture">Pot</button>
+      <button class="tool-btn" data-tool="paint" title="Pot de peinture : remplir une zone" aria-label="Pot de peinture">🪣</button>
       <button class="tool-btn" data-tool="eraser" title="Gomme">🧽</button>
       <button class="tool-btn" data-tool="line" title="Ligne">📐</button>
       <button class="tool-btn" data-tool="rect" title="Rectangle">⬜</button>
@@ -68,11 +70,11 @@
     <div id="gallery"></div>
   </section>
   <p class="message" id="message"></p>
-  <p class="hint">Dessine au doigt ou à la souris. Choisis un outil, une couleur, une taille, puis touche la toile. Le Pot remplit la zone touchée avec la couleur choisie. Clique sur un dessin de la galerie pour le recharger.</p>
+  <p class="hint">Dessine au doigt ou à la souris. Choisis un outil, une couleur, une taille, puis touche la toile. Le seau 🪣 remplit la zone touchée avec la couleur choisie. Clique sur un dessin de la galerie pour le recharger.</p>
 </main>
 <script src="../assets/common.js"></script>
 <script>
-var canvas=$('#pad'),ctx=canvas.getContext('2d');
+var canvas=$('#pad'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 var W=900,H=600;
 canvas.width=W;canvas.height=H;
 var snapCanvas=document.createElement('canvas');
@@ -80,14 +82,13 @@ snapCanvas.width=W;snapCanvas.height=H;
 var snapCtx=snapCanvas.getContext('2d');
 
 var tool='brush',color='#ef4444',brushSize=10,stamp='😀';
-var drawing=false,startX=0,startY=0,hasSnapshot=false;
+var drawing=false,startX=0,startY=0,hasSnapshot=false,pointer=null;
 var undoStack=[];
-var STORAGE_KEY='hub-drawings';
+var STORAGE_KEY='hub-drawings',MAX_DRAWINGS=20;
 
 var COLORS=['#ef4444','#f97316','#f59e0b','#facc15','#84cc16','#22c55e','#10b981','#14b8a6','#06b6d4','#3b82f6','#6366f1','#8b5cf6','#a855f7','#ec4899','#f472b6','#78350f','#111827','#ffffff'];
 var EMOJIS=['😀','😎','🐶','🐱','🦄','🐼','🌈','⭐','🌸','🔥','💧','🍕','🍩','🚀','⚽','🎈'];
 
-function message(t){ $('#message').textContent=t; }
 function initCanvas(){ ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H); }
 initCanvas();
 
@@ -127,13 +128,16 @@ function pos(e){
 }
 
 function pushUndo(){
-  undoStack.push(canvas.toDataURL());
+  undoStack.push(ctx.getImageData(0,0,W,H));
   if(undoStack.length>12) undoStack.shift();
 }
 
 canvas.addEventListener('pointerdown',function(e){
   e.preventDefault();
-  canvas.setPointerCapture(e.pointerId);
+  /* Un seul doigt dessine à la fois, et seulement le bouton principal de la souris */
+  if(pointer!==null||e.button!==0) return;
+  pointer=e.pointerId;
+  try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
   pushUndo();
   drawing=true;
   var p=pos(e);startX=p.x;startY=p.y;
@@ -156,7 +160,7 @@ canvas.addEventListener('pointerdown',function(e){
 });
 
 canvas.addEventListener('pointermove',function(e){
-  if(!drawing) return;
+  if(!drawing||e.pointerId!==pointer) return;
   var p=pos(e);
   if(tool==='brush'||tool==='eraser'){
     ctx.lineTo(p.x,p.y);ctx.stroke();
@@ -175,7 +179,7 @@ canvas.addEventListener('pointermove',function(e){
   }
 });
 
-function endDraw(){ drawing=false;hasSnapshot=false; }
+function endDraw(e){ if(e.pointerId!==pointer) return; pointer=null;drawing=false;hasSnapshot=false; }
 canvas.addEventListener('pointerup',endDraw);
 canvas.addEventListener('pointercancel',endDraw);
 
@@ -242,16 +246,14 @@ EMOJIS.forEach(function(em){
 /* ---------- Actions ---------- */
 $('#undoBtn').addEventListener('click',function(){
   if(!undoStack.length){ message('Rien à annuler.'); return; }
-  var img=new Image();
-  img.onload=function(){ ctx.drawImage(img,0,0); };
-  img.src=undoStack.pop();
+  ctx.putImageData(undoStack.pop(),0,0);
   beep(360,0.06);
 });
 
 $('#clearBtn').addEventListener('click',function(){
   pushUndo();
   initCanvas();
-  message('Toile effacée. À toi de créer !');
+  message('Toile effacée. Un regret ? Appuie sur Annuler.');
   beep(240,0.1);
 });
 
@@ -270,10 +272,14 @@ function getDrawings(){
 }
 
 $('#saveBtn').addEventListener('click',function(){
-  var name=$('#drawName').value.trim()||('Dessin '+(getDrawings().length+1));
   var list=getDrawings();
+  if(list.length>=MAX_DRAWINGS){
+    message('Ta galerie est pleine ('+MAX_DRAWINGS+' dessins) : supprime un dessin pour faire de la place.');
+    return;
+  }
+  var name=$('#drawName').value.trim()||('Dessin '+(list.length+1));
   list.unshift({id:Date.now(),name:name,date:new Date().toLocaleDateString('fr-FR'),image:canvas.toDataURL('image/jpeg',0.8)});
-  if(list.length>20) list.length=20;
+
   try{
     localStorage.setItem(STORAGE_KEY,JSON.stringify(list));
     message('Dessin « '+name+' » sauvegardé dans ta galerie !');
@@ -296,14 +302,23 @@ function renderGallery(){
     var card=document.createElement('div');
     card.className='gal-card';
     var img=document.createElement('img');
-    img.src=d.image;img.alt=d.name;img.title='Clique pour charger';
-    img.addEventListener('click',function(){ loadDrawing(d); });
+    img.src=d.image;img.alt='';
+    var open=document.createElement('button');
+    open.type='button';open.className='gal-open';open.title='Clique pour charger';
+    open.setAttribute('aria-label','Charger le dessin '+d.name);
+    open.appendChild(img);
+    open.addEventListener('click',function(){ loadDrawing(d); });
     var cap=document.createElement('div');
     cap.className='gal-cap';cap.textContent=d.name;
     var del=document.createElement('button');
     del.className='btn btn-danger gal-del';del.textContent='🗑 Supprimer';
-    del.addEventListener('click',function(){ deleteDrawing(d.id); });
-    card.appendChild(img);card.appendChild(cap);card.appendChild(del);
+    del.addEventListener('click',function(){
+      showWin({emoji:'🗑️',title:'Supprimer ce dessin ?',text:'« '+d.name+' » disparaîtra pour toujours.',buttons:[
+        {label:'Garder',primary:true,action:function(){}},
+        {label:'Supprimer',action:function(){ deleteDrawing(d.id); }}
+      ]});
+    });
+    card.appendChild(open);card.appendChild(cap);card.appendChild(del);
     gal.appendChild(card);
   });
 }
@@ -311,9 +326,9 @@ function renderGallery(){
 function loadDrawing(d){
   var img=new Image();
   img.onload=function(){
+    pushUndo();   /* charger un dessin s'annule aussi : le travail en cours n'est pas perdu */
     initCanvas();
     ctx.drawImage(img,0,0,W,H);
-    undoStack=[];
     $('#drawName').value=d.name;
     message('Dessin « '+d.name+' » chargé sur la toile.');
     beep(620,0.08,'triangle');

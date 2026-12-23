@@ -62,7 +62,7 @@ function newGame(){
   deck.forEach(function(card,i){
     var b=document.createElement('button');
     b.className='mem-card';
-    b.setAttribute('aria-label','Carte '+(i+1));
+    b.setAttribute('aria-label','Carte '+(i+1)+' cachée');
     var front=document.createElement('span');
     front.className='mem-face mem-front';front.textContent='?';
     var back=document.createElement('span');
@@ -80,6 +80,7 @@ function flip(i){
   if(el.classList.contains('flipped')||el.classList.contains('matched')) return;
   beep(420+(i%6)*50,0.06);
   el.classList.add('flipped');
+  el.setAttribute('aria-label','Carte '+(i+1)+' : '+deck[i]);
   if(first===null){ first=i; return; }
   moves++;updateStatus();
   if(deck[first]===deck[i]){
@@ -97,6 +98,7 @@ function flip(i){
       if(id!==gameId)return;
       board.children[f].classList.remove('flipped');
       el.classList.remove('flipped');
+      [f,i].forEach(function(k){ board.children[k].setAttribute('aria-label','Carte '+(k+1)+' cachée'); });
       lock=false;mismatchTimer=null;beep(160,0.15,'sawtooth',0.03);
     },800);
   }

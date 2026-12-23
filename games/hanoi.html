@@ -43,7 +43,7 @@
     <div id="pegs"></div>
   </section>
   <p class="message" id="message"></p>
-  <p class="hint">Clique sur la tour de départ puis sur la tour d'arrivée. Règle d'or : on ne pose jamais un disque sur un disque plus petit. Au clavier : Tab pour choisir une tour, Entrée pour valider.</p>
+  <p class="hint">Déplace toute la pile sur une autre tour : clique sur la tour de départ, puis sur la tour d'arrivée. Règle d'or : on ne pose jamais un disque sur un disque plus petit. Au clavier : flèches pour choisir une tour, Entrée pour valider.</p>
 </main>
 <script src="../assets/common.js"></script>
 <script>
@@ -60,7 +60,8 @@ function newGame(){
   message('Clique sur la tour 1 pour prendre un disque.');
 }
 
-function render(){
+function render(){ keepFocus(pegsEl,draw); }
+function draw(){
   pegsEl.innerHTML='';
   for(var i=0;i<3;i++){
     (function(i){
@@ -117,7 +118,8 @@ function clickPeg(i){
   else message('Bien joué ! Continue.');
 }
 
-function isSolved(){ return pegs.some(function(peg){ return peg.length===disks; }); }
+/* La tour de départ ne compte pas : reposer le disque n'est pas gagner. */
+function isSolved(){ return pegs[1].length===disks||pegs[2].length===disks; }
 
 function updateStatus(){
   $('#moves').textContent='Coups : '+moves;

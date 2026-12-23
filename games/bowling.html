@@ -6,173 +6,366 @@
 <title>Bowling 3D — Hub Jeux</title>
 <link rel="stylesheet" href="../assets/style.css">
 <style>
-  .bowling-page .arcade-panel{max-width:900px}
-  .bowling-page #game{display:block;width:100%;height:auto;max-height:58dvh;background:#172554;border-radius:14px;touch-action:none;cursor:crosshair}
-  .bowling-page .arcade-controls{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px}
-  .bowling-page .power-control{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--ink-soft);font-size:.85rem}
-  .bowling-page input[type="range"]{width:min(210px,50vw);accent-color:var(--accent)}
+  .bowling-page #game{background:#1e1b4b}
+  .bowling-page .scorecard{margin-bottom:8px;width:100%;max-width:640px;table-layout:fixed}
+  .bowling-page .scorecard th,.bowling-page .scorecard td{padding:2px 1px;min-width:0}
+  .bowling-page .scorecard .marks{height:1.6em;letter-spacing:.15em;font-weight:800}
+  .bowling-page .scorecard .now{background:#fef3c7}
 </style>
 </head>
 <body class="game-page arcade-page bowling-page">
 <header class="topbar">
   <a class="btn btn-ghost" href="../index.html">← Accueil</a>
-  <h1>Bowling 3D</h1>
+  <h1>🎳 Bowling 3D</h1>
   <span class="spacer"></span>
 </header>
 <main class="wrap">
+  <div class="pills" id="lengths" aria-label="Longueur de la partie">
+    <button class="pill active" data-frames="3" type="button">Courte · 3 tours</button>
+    <button class="pill" data-frames="5" type="button">Moyenne · 5 tours</button>
+    <button class="pill" data-frames="10" type="button">Officielle · 10 tours</button>
+    <button class="pill" id="bumpersBtn" type="button" aria-pressed="false">Barrières : non</button>
+  </div>
   <div class="statusbar">
-    <span class="chip" id="frame">Frame : 1/3</span>
+    <span class="chip" id="frame">Tour : 1/3</span>
     <span class="chip" id="roll">Lancer : 1</span>
-    <span class="chip" id="pins">Quilles : 10</span>
-    <span class="chip" id="score">Score : 0</span>
+    <span class="chip" id="pins">Quilles debout : 10</span>
+    <span class="chip" id="best">Record : —</span>
   </div>
   <section class="panel arcade-panel">
-    <canvas id="game" width="900" height="540" aria-label="Piste de bowling en pseudo-3D"></canvas>
+    <table class="scorecard" id="card" aria-label="Feuille de score"></table>
+    <canvas id="game" width="900" height="540" role="img" aria-label="Piste de bowling en 3D"></canvas>
     <div class="arcade-controls">
       <button class="btn btn-primary btn-big" id="launchBtn" type="button">Lancer la boule</button>
-      <button class="btn btn-ghost" id="restartBtn" type="button">Recommencer</button>
-      <label class="power-control" for="power">Puissance
-        <input id="power" type="range" min="45" max="85" value="65" step="5">
+      <label class="slider" for="power">Puissance
+        <input id="power" type="range" min="0" max="100" value="60" step="5">
       </label>
+      <label class="slider" for="hook">Effet
+        <input id="hook" type="range" min="-100" max="100" value="0" step="10">
+      </label>
+      <button class="btn btn-ghost" id="restartBtn" type="button">Recommencer</button>
     </div>
   </section>
-  <p class="message" id="message" aria-live="polite">Vise les quilles au fond de la piste !</p>
-  <p class="hint">Déplace la souris ou ton doigt pour viser. Flèches du clavier pour la direction et la puissance, Espace pour lancer. Trois frames ; strike et spare donnent un bonus.</p>
+  <p class="message" id="message" aria-live="polite"></p>
+  <p class="hint">Fais glisser la boule pour la placer, vise les quilles, puis clique (ou relâche le doigt) pour lancer. Astuce : vise juste à côté de la quille de tête, un tir plein centre laisse souvent des quilles debout. Clavier : ← → viser, Q et D déplacer la boule, ↑ ↓ puissance, A et E effet, Espace lancer.</p>
 </main>
 <script src="../assets/common.js"></script>
+<script src="../assets/bowling-engine.js"></script>
 <script>
 (function(){
   'use strict';
-  var canvas=$('#game'),ctx=canvas.getContext('2d');
-  var W=900,H=540;
-  var frame=1,roll=1,score=0,framePins=0,rollPins=0,over=false;
-  var ball={x:0,z:0.06,vx:0,vz:0,r:16,active:false};
-  var pins=[],aimX=0,power=65,lastTime=0;
+  var E=BowlingEngine,LANE=E.LANE,W=900,H=540;
+  var canvas=$('#game'),ctx=fitCanvas(canvas,W,H);
+  var MAX_X=LANE.half-E.BALL.r,MAX_AIM=0.6,STEP=1/480;
 
-  function message(text){$('#message').textContent=text;}
-  function project(x,z){
-    var y=505-z*405;
-    var width=650-z*390;
-    return {x:450+x*width/2,y:y,scale:1-z*0.64};
-  }
-  function updateStatus(){
-    $('#frame').textContent='Frame : '+frame+'/3';
-    $('#roll').textContent='Lancer : '+roll;
-    $('#pins').textContent='Quilles : '+pins.filter(function(p){return !p.down;}).length;
-    $('#score').textContent='Score : '+score;
-  }
-  function messageForRoll(){
-    var standing=pins.filter(function(p){return !p.down;}).length;
-    message(rollPins+' quille(s) cette fois. Il en reste '+standing+'.');
-  }
-  function makePins(){
-    pins=[];var rows=[1,2,3,4],number=1;
-    for(var r=0;r<rows.length;r++)for(var c=0;c<rows[r];c++){
-      var x=(c-(rows[r]-1)/2)*0.13,z=0.76+r*0.055;
-      pins.push({x:x,z:z,r:12,down:false,number:number++});
-    }
-  }
-  function resetBall(){ball.x=0;ball.z=0.06;ball.vx=0;ball.vz=0;ball.active=false;aimX=0;}
+  var length=3,bumpers=false,rolls=[],sheet=null,state=null;
+  var phase='aim';            /* aim → roll → result → aim | over */
+  var ballX=0,aimX=0,power=60,hook=0;
+  var timer=0,banner='',bannerLife=0,carry=0,lastTime=0,lastHits=0,before=10,rumble=0;
+
+  function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+  function bestKey(){ return 'hub-bowling-best-'+length; }
+
+  /* ===== Déroulement de la partie ===== */
   function newGame(){
-    hideWin();frame=1;roll=1;score=0;framePins=0;rollPins=0;over=false;power=65;
-    $('#power').value=power;makePins();resetBall();updateStatus();
-    message('Vise les quilles au fond de la piste !');
+    hideWin();
+    rolls=[];sheet=E.score(rolls,length);
+    state=E.makeState();state.bumpers=bumpers;
+    phase='aim';ballX=0;aimX=0;banner='';cam.z=CAM_START;
+    refresh();
+    message('Vise les quilles, puis lance la boule !');
   }
   function launch(){
-    if(over||ball.active)return;
-    ball.active=true;rollPins=0;ball.vz=power/100;ball.vx=(aimX-ball.x)*power*0.012;
-    beep(180,0.08,'triangle',0.05);message('Boule lancée !');
-  }
-  function knockPin(pin){
-    if(pin.down)return;
-    pin.down=true;rollPins++;beep(620+rollPins*35,0.07,'triangle',0.035);updateStatus();
-    pins.forEach(function(other){
-      if(!other.down&&Math.abs(other.x-pin.x)<0.22&&Math.abs(other.z-pin.z)<0.16&&Math.random()<0.72)knockPin(other);
-    });
+    if(phase!=='aim') return;
+    /* Le bras tremble un peu, davantage quand on lance fort. */
+    var shake=(Math.random()+Math.random()+Math.random()-1.5)*(0.003+0.00005*power);
+    before=E.standing(state).length;lastHits=0;rumble=0;
+    state.bumpers=bumpers;
+    E.launch(state,{x:ballX,angle:Math.atan2(aimX-ballX,LANE.head)+shake,speed:5+power*0.04,hook:hook/100});
+    phase='roll';
+    beep(150,0.12,'triangle',0.06);
+    message('Boule lancée !');
+    refresh();
   }
   function endRoll(){
-    if(!ball.active)return;
-    ball.active=false;ball.vx=0;ball.vz=0;score+=rollPins;
-    if(roll===1&&framePins===10){score+=10;message('Strike ! Bonus de 10 points.');fanfare();}
-    else if(roll===2&&framePins===10){score+=5;message('Spare ! Bonus de 5 points.');fanfare();}
-    else messageForRoll();
-    updateStatus();
-    if(roll===1&&framePins<10){roll=2;resetBall();message('Deuxième lancer : vise les quilles restantes !');}
-    else if(frame>=3){over=true;setTimeout(function(){showWin({emoji:'Bowling',title:'Partie terminée',text:'Score final : '+score+' points.',onReplay:newGame});},500);}
-    else{frame++;roll=1;framePins=0;makePins();resetBall();message('Frame '+frame+' : à toi de jouer !');}
-    updateStatus();
+    var left=E.standing(state).length,down=before-left;
+    var frame=sheet.frame;
+    rolls.push(down);
+    sheet=E.score(rolls,length);
+    var mark=sheet.frames[frame].marks[sheet.frames[frame].marks.length-1];
+    var gutter=down===0&&state.ball.gutter;
+    if(mark==='X'){banner='STRIKE !';fanfare();confetti(80);message('Strike ! Tes deux prochains lancers comptent double.');}
+    else if(mark==='/'){banner='SPARE !';fanfare();message('Spare ! Ton prochain lancer compte double.');}
+    else{
+      banner=gutter?'Rigole…':down===0?'Raté !':'+'+down;
+      message(gutter?'Dans la rigole ! Vise plus au centre, ou active les barrières.':
+        down+(down>1?' quilles tombées.':' quille tombée.')+(left?' Il en reste '+left+'.':''));
+      if(!down) beep(140,0.25,'sawtooth',0.04);
+    }
+    bannerLife=1;timer=1.7;phase='result';
+    refresh();
   }
-  function update(dt){
-    if(over||!ball.active)return;
-    ball.z+=ball.vz*dt;ball.x+=ball.vx*dt;
-    ball.vz*=Math.pow(0.992,dt*60);ball.vx*=Math.pow(0.98,dt*60);
-    pins.forEach(function(pin){
-      if(!pin.down&&Math.abs(ball.z-pin.z)<0.045&&Math.abs(ball.x-pin.x)<0.13)knockPin(pin);
+  function nextRoll(){
+    if(sheet.over){finish();return;}
+    var pins=sheet.freshRack?E.rack():E.standing(state).map(function(p){return E.makePin(p.x,p.z,p.n);});
+    state=E.makeState(pins);state.bumpers=bumpers;
+    phase='aim';banner='';
+    if(sheet.freshRack){ballX=0;aimX=0;}
+    refresh();
+    message(sheet.roll===1?'Tour '+(sheet.frame+1)+' : à toi de jouer !':
+      sheet.freshRack?'Lancer bonus sur dix nouvelles quilles !':'Deuxième lancer : vise les quilles restantes.');
+  }
+  function finish(){
+    phase='over';
+    var best=loadNumber(bestKey()),record=best===null||sheet.total>best;
+    if(record) saveNumber(bestKey(),sheet.total);
+    refresh();
+    var table=$('#card').cloneNode(true);table.removeAttribute('id');
+    showWin({emoji:'🎳',title:record&&best!==null?'Nouveau record !':'Partie terminée',
+      text:'Score final : '+sheet.total+' sur '+30*length+' possibles.',content:table,onReplay:newGame});
+  }
+
+  /* ===== Tableau de score et indicateurs ===== */
+  function refresh(){
+    $('#frame').textContent='Tour : '+(sheet.frame+1)+'/'+length;
+    $('#roll').textContent='Lancer : '+(sheet.over?'—':sheet.roll);
+    $('#pins').textContent='Quilles debout : '+E.standing(state).length;
+    var best=loadNumber(bestKey());
+    $('#best').textContent='Record : '+(best===null?'—':best);
+    $('#launchBtn').disabled=phase!=='aim';
+    var head='',marks='',totals='';
+    sheet.frames.forEach(function(f,i){
+      var now=!sheet.over&&i===sheet.frame?' now':'';
+      head+='<th scope="col">'+(i+1)+'</th>';
+      marks+='<td class="marks'+now+'">'+f.marks.join('')+'</td>';
+      totals+='<td class="'+now+'">'+(f.total!==null&&f.rolls.length?f.total:'&nbsp;')+'</td>';
     });
-    if(ball.z>=1.02||Math.abs(ball.x)>1.15||ball.vz<0.08)endRoll();
+    $('#card').innerHTML='<tr>'+head+'<th scope="col">Total</th></tr><tr>'+marks+'<td rowspan="2"><strong>'+sheet.total+'</strong></td></tr><tr>'+totals+'</tr>';
   }
-  function lanePolygon(){
-    var nearLeft=project(-1,0),nearRight=project(1,0),farRight=project(1,1),farLeft=project(-1,1);
-    ctx.beginPath();ctx.moveTo(nearLeft.x,nearLeft.y);ctx.lineTo(nearRight.x,nearRight.y);ctx.lineTo(farRight.x,farRight.y);ctx.lineTo(farLeft.x,farLeft.y);ctx.closePath();
+
+  /* ===== Caméra : au-dessus et derrière la boule, légèrement plongeante ===== */
+  var CAM_START=-2.4,CAM_END=LANE.head-4,FOCAL=1000;
+  var COS=Math.cos(0.262),SIN=Math.sin(0.262);
+  var cam={y:1.3,z:CAM_START};
+  function project(x,y,z){
+    var dy=y-cam.y,dz=z-cam.z,depth=dz*COS-dy*SIN;
+    if(depth<0.15) depth=0.15;
+    var s=FOCAL/depth;
+    return {x:W/2+x*s,y:H/2-(dy*COS+dz*SIN)*s,s:s};
   }
+  function quad(x1,y1,z1,x2,y2,z2,fill){
+    var a=project(x1,y1,z1),b=project(x2,y1,z1),c=project(x2,y2,z2),d=project(x1,y2,z2);
+    ctx.fillStyle=fill;ctx.beginPath();
+    ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.lineTo(d.x,d.y);ctx.closePath();ctx.fill();
+  }
+  function line(x1,z1,x2,z2,color,width){
+    var a=project(x1,0,z1),b=project(x2,0,z2);
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+  }
+
   function drawLane(){
-    ctx.fillStyle='#0f172a';ctx.fillRect(0,0,W,H);
-    var glow=ctx.createLinearGradient(0,0,0,H);glow.addColorStop(0,'#312e81');glow.addColorStop(1,'#172554');ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
-    ctx.fillStyle='#78350f';lanePolygon();ctx.fill();
-    var innerNearL=project(-0.88,0),innerNearR=project(0.88,0),innerFarR=project(0.88,1),innerFarL=project(-0.88,1);
-    var wood=ctx.createLinearGradient(0,100,0,505);wood.addColorStop(0,'#fde68a');wood.addColorStop(1,'#fbbf24');
-    ctx.fillStyle=wood;ctx.beginPath();ctx.moveTo(innerNearL.x,innerNearL.y);ctx.lineTo(innerNearR.x,innerNearR.y);ctx.lineTo(innerFarR.x,innerFarR.y);ctx.lineTo(innerFarL.x,innerFarL.y);ctx.closePath();ctx.fill();
-    ctx.strokeStyle='rgba(146,64,14,.25)';ctx.lineWidth=2;
-    for(var z=0.12;z<1;z+=0.12){var l=project(-0.88,z),r=project(0.88,z);ctx.beginPath();ctx.moveTo(l.x,l.y);ctx.lineTo(r.x,r.y);ctx.stroke();}
-    for(var x=-0.66;x<=0.66;x+=0.22){var a=project(x,0.18),b=project(x,0.92);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
-    ctx.fillStyle='#78350f';ctx.font='bold 18px Trebuchet MS';ctx.textAlign='center';ctx.fillText('BOWLING',450,48);
+    var near=cam.z+0.6,back=LANE.pit+0.3,i;
+    var bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#1e1b4b');bg.addColorStop(1,'#312e81');
+    ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+    /* Fond du quillier, puis bandeau décoré */
+    quad(-6,0,back,6,0.72,back,'#0b1020');
+    quad(-6,0.72,back,6,1.9,back,'#7c3aed');
+    quad(-6,0.72,back,6,0.76,back,'#fbbf24');
+    var t=project(0,0.98,back);
+    ctx.fillStyle='#fde68a';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='bold '+(0.3*t.s)+'px "Trebuchet MS",sans-serif';ctx.fillText('★ BOWLING ★',t.x,t.y);
+    /* Pistes voisines, rigoles, bois */
+    quad(-6,0,near,6,0,back,'#3b2a63');
+    quad(-LANE.gutter,0,near,LANE.gutter,0,back,'#1f2937');
+    var a=project(0,0,near),b=project(0,0,back);
+    var wood=ctx.createLinearGradient(0,b.y,0,Math.min(H,a.y));
+    wood.addColorStop(0,'#fde6b0');wood.addColorStop(0.35,'#f3c677');wood.addColorStop(1,'#d99a45');
+    quad(-LANE.half,0,near,LANE.half,0,back,wood);
+    for(i=-3;i<=3;i++) line(i*0.15,near,i*0.15,back,'rgba(120,63,4,.18)',1);
+    /* Repères de visée : sept flèches */
+    for(i=-3;i<=3;i++){
+      var z=4-Math.abs(i)*0.22,p=project(i*0.13,0,z+0.22),l=project(i*0.13-0.025,0,z),r=project(i*0.13+0.025,0,z);
+      ctx.fillStyle='#92400e';ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(l.x,l.y);ctx.lineTo(r.x,r.y);ctx.fill();
+    }
+    line(-LANE.half,0,LANE.half,0,'#dc2626',4);
+    /* Joues du quillier et barrières */
+    [-1,1].forEach(function(side){
+      wall(side*LANE.gutter,LANE.head-0.4,back,0.5,'#4c1d95');
+      if(bumpers) wall(side*LANE.half,near,LANE.pit,0.09,'#22d3ee');
+    });
   }
+  function wall(x,z1,z2,h,fill){
+    var a=project(x,0,z1),b=project(x,0,z2),c=project(x,h,z2),d=project(x,h,z1);
+    ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.lineTo(d.x,d.y);ctx.closePath();ctx.fill();
+  }
+
+  /* Trajectoire prévue, effet compris */
   function drawAim(){
-    if(ball.active||over)return;
-    var a=project(ball.x,ball.z),b=project(aimX,0.98);
-    ctx.strokeStyle='rgba(49,46,129,.65)';ctx.lineWidth=3;ctx.setLineDash([9,9]);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);
-    ctx.strokeStyle='#312e81';ctx.lineWidth=2;ctx.beginPath();ctx.arc(b.x,b.y,12*b.scale,0,Math.PI*2);ctx.stroke();
+    var angle=Math.atan2(aimX-ballX,LANE.head),v=5+power*0.04;
+    var x=ballX,z=0,vx=Math.sin(angle)*v,vz=Math.cos(angle)*v,dt=0.02;
+    ctx.fillStyle='#4c1d95';
+    for(var i=0;z<LANE.head&&i<200;i++){
+      if(z>3) vx+=hook/100*1.1*dt;
+      x+=vx*dt;z+=vz*dt;
+      if(Math.abs(x)>LANE.half) break;
+      if(i%3===2){var p=project(x,0,z);ctx.globalAlpha=0.75;ctx.beginPath();ctx.ellipse(p.x,p.y,0.022*p.s,0.012*p.s,0,0,Math.PI*2);ctx.fill();}
+    }
+    ctx.globalAlpha=1;
   }
-  function drawPin(pin){
-    var p=project(pin.x,pin.z),s=p.scale;
-    ctx.save();ctx.translate(p.x,p.y);ctx.scale(s,s);if(pin.down)ctx.rotate(1.25);
-    ctx.fillStyle='rgba(15,23,42,.25)';ctx.beginPath();ctx.ellipse(0,8,18,6,0,0,Math.PI*2);ctx.fill();
-    var body=ctx.createLinearGradient(-12,0,14,0);body.addColorStop(0,'#d6d3d1');body.addColorStop(.45,'#fff');body.addColorStop(1,'#a8a29e');ctx.fillStyle=body;
-    ctx.beginPath();ctx.moveTo(-7,-34);ctx.quadraticCurveTo(-13,-25,-11,-12);ctx.lineTo(-14,5);ctx.quadraticCurveTo(0,13,14,5);ctx.lineTo(11,-12);ctx.quadraticCurveTo(13,-25,7,-34);ctx.closePath();ctx.fill();
-    ctx.strokeStyle='#78350f';ctx.lineWidth=1.5;ctx.stroke();
-    ctx.fillStyle='#ef4444';ctx.fillRect(-10,-23,20,4);ctx.fillRect(-11,-16,22,4);
-    ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(0,-34,7,3,0,0,Math.PI*2);ctx.fill();ctx.restore();
+
+  /* Profil d'une quille : hauteur, rayon (m) */
+  var PROFILE=[[0,0.027],[0.03,0.042],[0.075,0.056],[0.115,0.0605],[0.16,0.055],[0.205,0.037],[0.25,0.024],[0.285,0.025],[0.32,0.032],[0.35,0.031],[0.372,0.018],[0.38,0.004]];
+  function drawPin(p){
+    if(p.out) return;
+    var st=Math.sin(p.tilt),ct=Math.cos(p.tilt),dx=Math.sin(p.dir)*st,dz=Math.cos(p.dir)*st;
+    var sh=project(p.x+dx*0.15,0,p.z+dz*0.15);
+    ctx.fillStyle='rgba(60,20,0,.28)';ctx.beginPath();ctx.ellipse(sh.x,sh.y,(0.07+0.1*Math.abs(dx))*sh.s,0.03*sh.s,0,0,Math.PI*2);ctx.fill();
+    var pts=PROFILE.map(function(q){
+      var c=project(p.x+dx*q[0],0.055*st+ct*q[0],p.z+dz*q[0]);
+      return {x:c.x,y:c.y,r:q[1]*c.s};
+    });
+    var a=pts[0],b=pts[pts.length-1],ax=b.x-a.x,ay=b.y-a.y,len=Math.sqrt(ax*ax+ay*ay);
+    var nx=len<4?1:-ay/len,ny=len<4?0:ax/len;
+    if(nx<0){nx=-nx;ny=-ny;}
+    var belly=pts[3];
+    var g=ctx.createLinearGradient(belly.x-nx*belly.r,belly.y-ny*belly.r,belly.x+nx*belly.r,belly.y+ny*belly.r);
+    g.addColorStop(0,'#e7e5e4');g.addColorStop(0.35,'#ffffff');g.addColorStop(1,'#a8a29e');
+    ctx.fillStyle=g;ctx.beginPath();
+    pts.forEach(function(q,i){ if(i) ctx.lineTo(q.x-nx*q.r,q.y-ny*q.r); else ctx.moveTo(q.x-nx*q.r,q.y-ny*q.r); });
+    pts.slice().reverse().forEach(function(q){ ctx.lineTo(q.x+nx*q.r,q.y+ny*q.r); });
+    ctx.closePath();ctx.fill();
+    /* Quille vue par le bout : le ventre masque le reste */
+    if(len<belly.r*3){ctx.beginPath();ctx.arc(belly.x,belly.y,belly.r,0,Math.PI*2);ctx.fill();}
+    ctx.strokeStyle='rgba(68,64,60,.45)';ctx.lineWidth=1;ctx.stroke();
+    ctx.strokeStyle='#dc2626';
+    [6,7].forEach(function(k){
+      var q=pts[k];ctx.lineWidth=Math.max(1,0.014*q.r/0.024);
+      ctx.beginPath();ctx.moveTo(q.x-nx*q.r,q.y-ny*q.r);ctx.lineTo(q.x+nx*q.r,q.y+ny*q.r);ctx.stroke();
+    });
   }
-  function drawBall(){
-    var p=project(ball.x,ball.z),r=ball.r*p.scale;
-    ctx.fillStyle='rgba(15,23,42,.3)';ctx.beginPath();ctx.ellipse(p.x,p.y+5,r*1.1,r*.35,0,0,Math.PI*2);ctx.fill();
-    var gradient=ctx.createRadialGradient(p.x-r*.35,p.y-r*.4,2,p.x,p.y,r);gradient.addColorStop(0,'#60a5fa');gradient.addColorStop(.45,'#1d4ed8');gradient.addColorStop(1,'#172554');ctx.fillStyle=gradient;
-    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
-    ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(p.x-4*p.scale,p.y-5*p.scale,2.2*p.scale,0,Math.PI*2);ctx.arc(p.x+4*p.scale,p.y-5*p.scale,2.2*p.scale,0,Math.PI*2);ctx.fill();
+  function drawBall(x,z,roll,gutter){
+    if(z>LANE.pit+0.2) return;
+    var y=E.BALL.r-(gutter?0.05:0),c=project(x,y,z),r=E.BALL.r*c.s,g0=project(x,0,z);
+    ctx.fillStyle='rgba(60,20,0,.3)';ctx.beginPath();ctx.ellipse(g0.x,g0.y,r*1.05,r*0.35,0,0,Math.PI*2);ctx.fill();
+    var g=ctx.createRadialGradient(c.x-r*0.35,c.y-r*0.4,r*0.1,c.x,c.y,r);
+    g.addColorStop(0,'#93c5fd');g.addColorStop(0.4,'#2563eb');g.addColorStop(1,'#172554');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(c.x,c.y,r,0,Math.PI*2);ctx.fill();
+    /* Trous des doigts : ils tournent avec la boule */
+    ctx.fillStyle='#0b1020';
+    [[-0.22,0],[0.22,0],[0,0.5]].forEach(function(h){
+      var a=roll+0.9+h[1],up=Math.sin(a),front=Math.cos(a);
+      if(front<=0.15) return;
+      ctx.beginPath();ctx.ellipse(c.x+h[0]*r,c.y-up*r*0.9,r*0.1,r*0.1*front,0,0,Math.PI*2);ctx.fill();
+    });
   }
   function draw(){
-    drawLane();drawAim();
-    pins.slice().sort(function(a,b){return b.z-a.z;}).forEach(drawPin);drawBall();
+    drawLane();
+    var rolling=phase==='roll'||phase==='result';
+    if(phase==='aim') drawAim();
+    var b=state.ball,items=state.pins.map(function(p){return {z:p.z,pin:p};});
+    if(phase!=='over') items.push({z:rolling?b.z:0,ball:true});
+    items.sort(function(p,q){return q.z-p.z;}).forEach(function(it){
+      if(it.pin) drawPin(it.pin);
+      else if(rolling){ if(!b.done) drawBall(b.x,b.z,b.roll,b.gutter); }
+      else drawBall(ballX,0,0,0);
+    });
+    if(banner&&bannerLife>0){
+      ctx.globalAlpha=Math.min(1,bannerLife*2);
+      ctx.font='bold 72px "Trebuchet MS",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.lineWidth=10;ctx.lineJoin='round';ctx.strokeStyle='#312e81';ctx.strokeText(banner,W/2,150);
+      ctx.fillStyle='#fde047';ctx.fillText(banner,W/2,150);ctx.globalAlpha=1;
+    }
+  }
+
+  /* ===== Boucle ===== */
+  function update(dt){
+    if(phase==='roll'){
+      carry+=dt;
+      while(carry>=STEP){E.step(state,STEP);carry-=STEP;}
+      rumble-=dt;
+      if(!state.ball.done&&state.hits===0&&rumble<=0){beep(70,0.12,'sine',0.05);rumble=0.1;}
+      if(state.hits>lastHits){beep(420+state.hits*45,0.07,'triangle',0.05);lastHits=state.hits;$('#pins').textContent='Quilles debout : '+E.standing(state).length;}
+      if(E.settled(state)) endRoll();
+    }else if(phase==='result'){
+      timer-=dt;bannerLife=Math.max(0,timer/1.7);
+      if(timer<=0) nextRoll();
+    }
+    var goal=phase==='roll'||phase==='result'?clamp(state.ball.z+CAM_START,CAM_START,CAM_END):CAM_START;
+    cam.z+=(goal-cam.z)*Math.min(1,dt*(phase==='roll'?9:5));
   }
   function loop(time){
-    requestAnimationFrame(loop);var dt=lastTime?Math.min((time-lastTime)/1000,0.032):0.016;lastTime=time;update(dt);draw();
+    requestAnimationFrame(loop);
+    var dt=lastTime?Math.min((time-lastTime)/1000,0.05):0.016;lastTime=time;
+    update(dt);draw();
   }
-  function setAim(e){
-    if(ball.active)return;var rect=canvas.getBoundingClientRect();var x=(e.clientX-rect.left)*(W/rect.width);
-    aimX=Math.max(-0.85,Math.min(0.85,(x-450)/130));
+
+  /* ===== Souris et doigt ===== */
+  var drag=null;
+  function aimAt(p){
+    var far=project(0,0,LANE.head);
+    aimX=clamp((p.x-W/2)/far.s/1.6,-MAX_AIM,MAX_AIM);
   }
-  canvas.addEventListener('pointermove',setAim);
-  canvas.addEventListener('pointerdown',function(e){e.preventDefault();setAim(e);launch();});
-  $('#launchBtn').addEventListener('click',launch);$('#restartBtn').addEventListener('click',newGame);
-  $('#power').addEventListener('input',function(){power=parseInt(this.value,10);});
-  document.addEventListener('keydown',function(e){
-    if(e.target&&e.target.tagName==='INPUT')return;
-    if(e.key==='ArrowLeft'){aimX=Math.max(-0.85,aimX-0.06);e.preventDefault();}
-    else if(e.key==='ArrowRight'){aimX=Math.min(0.85,aimX+0.06);e.preventDefault();}
-    else if(e.key==='ArrowUp'){power=Math.min(85,power+5);$('#power').value=power;e.preventDefault();}
-    else if(e.key==='ArrowDown'){power=Math.max(45,power-5);$('#power').value=power;e.preventDefault();}
-    else if(e.key===' '){launch();e.preventDefault();}
+  function moveBall(p){ ballX=clamp((p.x-W/2)/project(0,E.BALL.r,0).s,-MAX_X,MAX_X); }
+  function onBall(p){
+    var c=project(ballX,E.BALL.r,0);
+    return Math.abs(p.x-c.x)<E.BALL.r*c.s*1.8&&p.y>c.y-E.BALL.r*c.s*2;
+  }
+  canvas.addEventListener('pointerdown',function(e){
+    if(phase!=='aim') return;
+    e.preventDefault();
+    var p=canvasPoint(canvas,e,W,H);
+    drag=onBall(p)?'ball':'aim';
+    try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+    if(drag==='aim') aimAt(p);
   });
+  canvas.addEventListener('pointermove',function(e){
+    if(phase!=='aim') return;
+    var p=canvasPoint(canvas,e,W,H);
+    if(drag==='ball') moveBall(p);
+    else if(drag==='aim'||e.pointerType==='mouse'){
+      if(drag||!onBall(p)) aimAt(p);
+      canvas.style.cursor=!drag&&onBall(p)?'grab':'crosshair';
+    }
+  });
+  canvas.addEventListener('pointerup',function(){ if(drag==='aim') launch(); drag=null; });
+  canvas.addEventListener('pointercancel',function(){ drag=null; });
+
+  /* ===== Boutons et clavier ===== */
+  function setPower(v){ power=clamp(v,0,100);$('#power').value=power; }
+  function setHook(v){ hook=clamp(v,-100,100);$('#hook').value=hook; }
+  $('#launchBtn').addEventListener('click',launch);
+  $('#restartBtn').addEventListener('click',newGame);
+  $('#power').addEventListener('input',function(){ power=parseInt(this.value,10); });
+  $('#hook').addEventListener('input',function(){ hook=parseInt(this.value,10); });
+  $$('#lengths [data-frames]').forEach(function(p){
+    p.addEventListener('click',function(){
+      length=parseInt(p.dataset.frames,10);
+      $$('#lengths [data-frames]').forEach(function(x){x.classList.toggle('active',x===p);});
+      newGame();
+    });
+  });
+  $('#bumpersBtn').addEventListener('click',function(){
+    bumpers=!bumpers;
+    this.textContent='Barrières : '+(bumpers?'oui':'non');
+    this.setAttribute('aria-pressed',bumpers?'true':'false');
+    this.classList.toggle('active',bumpers);
+  });
+  document.addEventListener('keydown',function(e){
+    if(winOpen()||(e.target&&e.target.tagName==='INPUT')) return;
+    var k=e.key.length===1?e.key.toLowerCase():e.key;
+    if(k===' '||k==='Enter'){ if(keyBelongsToControl(e)) return; launch(); }
+    else if(k==='ArrowLeft') aimX=clamp(aimX-0.02,-MAX_AIM,MAX_AIM);
+    else if(k==='ArrowRight') aimX=clamp(aimX+0.02,-MAX_AIM,MAX_AIM);
+    else if(k==='q') ballX=clamp(ballX-0.03,-MAX_X,MAX_X);
+    else if(k==='d') ballX=clamp(ballX+0.03,-MAX_X,MAX_X);
+    else if(k==='ArrowUp') setPower(power+5);
+    else if(k==='ArrowDown') setPower(power-5);
+    else if(k==='a') setHook(hook-10);
+    else if(k==='e') setHook(hook+10);
+    else return;
+    e.preventDefault();
+  });
+
   newGame();requestAnimationFrame(loop);
 })();
 </script>

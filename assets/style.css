@@ -114,6 +114,7 @@ canvas{max-width:100%}
   animation:pop .25s ease;
 }
 .modal .modal-emoji{font-size:3.4rem;line-height:1.2}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
 .modal h2{font-size:1.6rem}
 .modal p{color:var(--ink-soft)}
@@ -187,8 +188,8 @@ body{min-height:100dvh}
 .game-page .topbar h1{font-size:clamp(1.05rem,3vw,1.55rem);line-height:1.2}
 .game-page .topbar .btn{min-height:38px;padding:6px 12px;font-size:.82rem;box-shadow:none}
 .game-page .topbar .spacer{width:88px}
-.game-page .wrap{flex:1;min-height:0;width:100%;max-width:1200px;padding:0 12px 8px;gap:7px;justify-content:center;overflow:hidden}
-.game-page .panel{flex:0 1 auto;min-height:0;padding:10px 12px;border-radius:16px;overflow:hidden}
+.game-page .wrap{flex:1;min-height:0;width:100%;max-width:1200px;padding:0 12px 8px;gap:7px;justify-content:flex-start;justify-content:safe center;overflow-x:hidden;overflow-y:auto} /* centré si tout tient, sinon défilant : rien ne doit être coupé */
+.game-page .panel{flex:0 0 auto;min-height:0;padding:10px 12px;border-radius:16px;overflow:hidden}
 .game-page .pills{gap:6px;flex-wrap:wrap;max-width:100%}
 .game-page .pill{min-height:32px;padding:4px 10px;font-size:.75rem;border-width:2px;box-shadow:none;white-space:nowrap}
 .game-page .statusbar{gap:6px;flex-wrap:wrap}
@@ -198,7 +199,7 @@ body{min-height:100dvh}
 .game-page .message{min-height:0;padding:4px 10px;font-size:.85rem;line-height:1.25;flex-shrink:0}
 .game-page .hint{padding:4px 10px;font-size:.72rem;line-height:1.25;flex-shrink:0}
 .game-page .modal-backdrop{padding:12px;overflow:hidden}
-.game-page .modal{padding:18px;gap:8px;max-height:100%;overflow:hidden}
+.game-page .modal{padding:18px;gap:8px;max-height:100%;overflow-x:hidden;overflow-y:auto}
 .game-page .modal-emoji{font-size:2.2rem}
 .game-page .modal h2{font-size:1.25rem}
 .game-page .modal p{font-size:.9rem}
@@ -452,6 +453,22 @@ html.fullscreen-fallback body{position:fixed;inset:0;z-index:1300}
 .arcade-page .wrap{flex:0 0 auto;min-height:0;overflow:visible;justify-content:flex-start;max-width:1100px}
 .arcade-page .panel{max-width:1000px;overflow:visible}
 .arcade-page .topbar{flex:0 0 auto}
+/* Toujours au format 5/3 : une simple hauteur maximale déformait l'image. */
+.arcade-page #game{display:block;width:min(100%,calc(62dvh * 5 / 3));height:auto;aspect-ratio:5/3;margin:0 auto;border-radius:14px;touch-action:none;cursor:crosshair}
+.arcade-page .arcade-controls{display:flex;align-items:center;justify-content:center;gap:8px 14px;flex-wrap:wrap;margin-top:8px}
+.arcade-page .slider{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--ink-soft);font-size:.85rem}
+.arcade-page .slider input{width:min(170px,42vw);min-height:32px;accent-color:var(--accent)}
+.arcade-page .chip{font-variant-numeric:tabular-nums}
+
+/* ===== Feuilles de score (bowling, golf, tirs au but) ===== */
+.scorecard{border-collapse:collapse;margin:0 auto;font-size:.8rem;font-variant-numeric:tabular-nums}
+.scorecard th,.scorecard td{border:1px solid #d1d5db;padding:3px 7px;text-align:center;min-width:26px}
+.scorecard th{background:#eef2ff;color:#312e81}
+.scorecard-scroll{max-width:100%;overflow-x:auto}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 
 /* ===== Atelier de dessin agrandi ===== */
 .draw-page{height:100dvh;overflow-y:auto}
@@ -475,8 +492,4 @@ html.fullscreen-fallback body{position:fixed;inset:0;z-index:1300}
   .draw-page #pad{margin:6px auto}
   .draw-page .tool-btn{min-width:34px;min-height:34px}
   .draw-page .color-dot{width:28px;height:28px}
-}
-@media(max-height:650px){
-  .arcade-page #game{max-height:52dvh}
-  .draw-page #pad{aspect-ratio:16/10}
 }
